@@ -12,7 +12,7 @@ const accounts = ['m5', 'm8', 'm2', 'm3', 'm1']
 type Tab = 'pw' | 'qr'
 
 /**
- * Sign in as in V1: password, or QR code with a trusted phone. "Trust this device" is off by default.
+ * Sign in: password, or QR code with a trusted phone. "Trust this device" is off by default.
  * A QR sign-in always gives an untrusted session. In the dummy you pick which demo account signs in.
  */
 export default function Login() {

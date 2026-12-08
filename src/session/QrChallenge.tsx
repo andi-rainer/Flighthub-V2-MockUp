@@ -30,7 +30,7 @@ const newChallenge = () => {
 }
 
 /**
- * The QR procedure of V1: the computer shows a QR code and a number. The person scans it with the phone, which is a TRUSTED
+ * The QR procedure: the computer shows a QR code and a number. The person scans it with the phone, which is a TRUSTED
  * device, and picks that number among three. One wrong pick burns the challenge and a new one appears.
  * The right half simulates the phone, because the dummy cannot scan.
  */

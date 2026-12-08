@@ -1,5 +1,4 @@
-// THROWAWAY mock data for Shop & Mails. Structure mirrors what FlightHub V1 can do today
-// (CMS texts, 17 mail types with trigger rules, voucher/ticket types, PDF templates).
+// THROWAWAY mock data for Shop & Mails (CMS texts, 17 mail types with trigger rules, voucher/ticket types, PDF templates).
 
 export type Lang = 'de' | 'en'
 

@@ -26,8 +26,8 @@ export default function Result({ onOpenLines }: { onOpenLines: () => void }) {
   const prevOf = (id: string) => prev?.rows.find((x) => x.cc.id === id)
   const plan = Object.values(Object.fromEntries(ledger.costCenters.map((c) => [c.id, budgetOf(year, c.id)]))).filter((b): b is Budget => !!b)
   const planResult = plan.length ? plan.reduce((n, b) => n + b.income - b.cost, 0) : null
-  // Flights are charged to the Betriebskonto of the pilot: that income is not on any cost center yet.
-  const flown = flights.filter((f) => f.state === 'verrechnet' && year === current).reduce((n, f) => n + f.amount, 0)
+  // The parts of flights charged to Betriebskonten: that income is not on any cost center yet. Parts on cost centers are in (Umlage).
+  const flown = flights.filter((f) => f.state === 'verrechnet' && year === current).reduce((n, f) => n + f.split.filter((x) => x.memberId).reduce((k, x) => k + Math.round(f.amount * x.percent) / 100, 0), 0)
   const yearAgo = `${Number(current) - 1}${TODAY_ISO.slice(4)}`
   const fuel = fuelStats(ledger.receipts.filter((x) => x.date >= yearAgo))
   const groups = (['Sparte', 'Allgemein'] as const).map((kind) => ({ kind, rows: r.rows.filter((x) => x.cc.kind === kind) })).filter((g) => g.rows.length > 0)

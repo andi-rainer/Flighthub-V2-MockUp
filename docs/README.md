@@ -1,32 +1,46 @@
-# FlightHub V2: Projektdokumentation
+# FlightHub: Projektdokumentation
 
-Zweck: Wer weiterarbeitet (Mensch, Agent, Claude), findet hier, was V1 kann, was für V2 beschlossen ist, was der Klickdummy schon zeigt und was noch zu klären ist. Nichts wird angenommen: Jede Aussage trägt eine Marke.
+FlightHub ist eine eigenständige Vereinsverwaltung für Flug- und Fallschirmclubs: Flugzeuge, Reservierungen, Bordbuch, AFP, Manifest, Tickets und Gutscheine, Mitglieder, Formulare und Finanzen in einem Programm. Diese Dokumentation beschreibt das Produkt nach Themen: was im Klickdummy (Mock-up) schon gezeigt ist und was offen ist.
 
-## Marken
+## Aufbau jedes Themas
 
-| Marke | Bedeutung | Vorgabe? |
+Jede Datei unter [themen/](themen/) hat drei Abschnitte:
+
+| Abschnitt | Inhalt |
+|---|---|
+| **Im Mock-up** | Im Klickdummy gebaut und durchklickbar. Ohne Marke: beschlossen. `[Entwurf]`: so gebaut, aber nicht bestätigt. |
+| **Noch nicht im Mock-up** | Beschlossen, aber nicht oder nur teilweise gebaut. `[Richtung]`: die Richtung gilt, die Details fehlen. |
+| **Offen** | `[Offen]`: Frage oder Ablauf, noch zu klären. `[Vorschlag]`: Idee, nicht entschieden. |
+
+`[Recherche]` steht nur in [recherche.md](recherche.md): Funde aus dem Internet, ungeprüft, keine Rechtsberatung.
+
+## Themen
+
+| Thema | Im Mock-up | Schwerpunkt offen |
 |---|---|---|
-| `[V1]` | Fakt über V1 | Fakt |
-| `[Beschlossen]` | Entschieden, gilt für V2 | ja |
-| `[Richtung]` | Richtung angenommen, Details nicht ausgearbeitet | Richtung ja, Details nein |
-| `[Entwurf]` | Lösung von Claude im Klickdummy, nicht bestätigt | nein |
-| `[Vorschlag]` | Idee oder Vermutung, nicht entschieden | nein |
-| `[Offen]` | Frage oder Ablauf, der noch zu klären ist | nein |
-| `[Recherche]` | Fund aus dem Internet, ungeprüft | nein |
+| [Grundlagen und Bedienung](themen/01-grundlagen.md) | Bedienregeln, Personen-Auswahl, Rückweg, PDFs, Übersicht | Technik, mobile Ansicht, Entwürfe bestätigen |
+| [Rechte, Anmeldung, Geräte](themen/02-rechte-anmeldung.md) | Funktionen und Rechte, Geräte, Step-up, QR | Rechte in der Datenbank, Pflichten je Funktion |
+| [Mitglieder, Anträge, Formulare](themen/03-mitglieder.md) | Akte, Anträge, Formular-Editor, Beiträge, Dokumente | Testpersonen, Dokumentarten, Mitgliedschaft beim Check-in |
+| [Flugzeuge, Reservierungen, Bordbuch](themen/04-flugzeuge-bordbuch.md) | Flugzeug-Details, Rechner, Reservierungen, Bordbuch, Treibstoff | Drag and Drop, Warnschwellen, Erinnerungen |
+| [AFP und Betriebsarten](themen/05-afp.md) | AFP in Schritten, Freigabe mit PDF, Betriebsarten mit Preisversionen | Echtzeit, Uplift nach Freigabe |
+| [Manifest und Sprungtag](themen/06-manifest.md) | Tage, Flüge, Check-in, Tandem, Dienste, Abrechnen, Tagesabschluss | Tandem-Slots, Gerätekopplung, Offline, Boarding-Anzeige |
+| [Tickets, Gutscheine, Shop](themen/07-tickets-shop.md) | Listen, Detailansicht, Katalog, Zahlungen über Finanzen, Reaktivieren | Erinnerungen, Teilzahlungen, Steuerlogik |
+| [Finanzen](themen/08-finanzen.md) | Buchungen, Belege, Rechnungen, Auslagen, Betriebskonten, Ergebnis, Freigabe | ERP-Grundanforderungen (Ausgangsrechnungen, offene Posten, Mahnwesen, Zahlungsverkehr, Umsatzsteuer) |
+| [Vereinseinstellungen und Module](themen/09-vereinseinstellungen.md) | Vereinsdaten, Module, AFP-Schalter | weitere Schalter, Folgen ausgeschalteter Module |
 
-Bei Beschlossenem zeigt ein Symbol den Stand im Klickdummy: ✔ gezeigt, ○ noch nicht gezeigt (Umsetzung nötig).
+Weitere Dateien:
 
-## Lesereihenfolge
+- [mockup.md](mockup.md): Technik, Betrieb und Seiten des Klickdummys.
+- [arbeitsregeln.md](arbeitsregeln.md): Spielregeln für die Weiterarbeit.
+- [recherche.md](recherche.md): Recherche zu Vergleichsprodukten, Belegprinzip, Vereinsrecht, SEPA.
 
-1. [01-v1-bestand.md](01-v1-bestand.md): Was V1 kann, was nicht.
-2. [02-v2-beschluesse.md](02-v2-beschluesse.md): **Was für V2 feststeht**, nach Bereichen, mit Stand im Dummy.
-3. [03-klickdummy.md](03-klickdummy.md): Seiten, Technik, Betrieb, Entwürfe, Lücken.
-4. [04-offen-und-ideen.md](04-offen-und-ideen.md): Offene Abläufe und Fragen, Vorschläge, Recherche. **Nichts davon ist beschlossen.**
-5. [05-arbeitsregeln.md](05-arbeitsregeln.md): Spielregeln für die Weiterarbeit.
+## Grundsatz
 
-Ausgangsmaterial: [archiv/inventur-recherche-vorschlaege.md](archiv/inventur-recherche-vorschlaege.md) (älter, vermischt Beschlüsse und Entwürfe; bei Widersprüchen gelten 01 bis 05).
+- Beschlossen ist nur, was in einem Thema ohne Marke unter „Im Mock-up“ oder unter „Noch nicht im Mock-up“ steht. Alles andere ist offen.
+- Der Klickdummy zeigt UI, UX und Abläufe mit erfundenen Daten, keine echte Logik. Was „im Mock-up“ steht, ist im Browser durchklickbar; automatische Tests gibt es nicht.
 
 ## Pflege
 
-- Neue Entscheidung → in 02 eintragen, aus 04 entfernen, bei Auswirkung auf den Dummy 03 anpassen.
-- Neue Idee oder Frage → nur in 04, mit Marke.
+- Neue Entscheidung: im Thema von „Offen“ nach „Im Mock-up“ (wenn gebaut) oder „Noch nicht im Mock-up“ verschieben, Marke entfernen.
+- Mock-up geändert: Abschnitt „Im Mock-up“ des Themas anpassen; Neues ohne Beschluss als `[Entwurf]`.
+- Neue Idee oder Frage: nur unter „Offen“, mit Marke.

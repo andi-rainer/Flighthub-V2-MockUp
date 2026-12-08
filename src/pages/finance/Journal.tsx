@@ -12,7 +12,7 @@ import AccountStrip, { Transfer } from './AccountStrip'
 import AwaitingMoney from './AwaitingMoney'
 import { useDetail } from './Details'
 import { amountOk, codingOk, FilterBar, inRange, isFiltered, NO_FILTERS, textOk, type Filters } from './filters'
-import { DIFF_LABEL, type Ledger } from './ledger'
+import { DIFF_LABEL, type Coding, type Ledger } from './ledger'
 import { cents, confLabel, Dot, SAFE } from './parts'
 import { ReceiptForm, useCountersign } from './ReceiptDialogs'
 import { RulesDrawer } from './Rules'
@@ -36,6 +36,7 @@ const monthRange = (m: string) => ({ from: `${m}-01`, to: `${m}-${String(new Dat
 export default function Journal({ ledger, preset }: { ledger: Ledger; preset?: JournalPreset }) {
   const rules = useRules()
   const bookings = ledger.lines.filter((l) => l.accountId !== AUSLAGE_ID)
+  const auslagen = ledger.lines.filter((l) => l.accountId === AUSLAGE_ID)
   // Opens on what is to do; with nothing to do it opens on everything.
   const [view, setView] = useState<View>(() => (preset?.proof ? 'alle' : preset?.todo || bookings.some((l) => isTodo(lineStatus(l, ledger))) ? 'bearbeiten' : 'alle'))
   const [f, setF] = useState<Filters>({ ...NO_FILTERS, account: preset?.account ?? '', ...(preset?.month ? monthRange(preset.month) : {}) })
@@ -52,12 +53,22 @@ export default function Journal({ ledger, preset }: { ledger: Ledger; preset?: J
     const s = i.status === 'offen' ? suggestionOf(i.l, ledger, rules) : undefined
     return s && s.confidence >= SAFE ? [{ line: i.l, target: s.target }] : []
   })
-  const shown = items
+  // Filtered by cost center or category, the list answers "what did this cost": Auslagen are booked on cost centers too, so they belong in it.
+  const coded = !!(f.cc || f.cat)
+  const pool = coded && !f.account ? [...items, ...auslagen.map((l) => ({ l, status: lineStatus(l, ledger) }))] : items
+  const shown = pool
     .filter(({ l, status }) => (view === 'alle' || isTodo(status)) && (!f.account || l.accountId === f.account) && (!proof || proofOf(l, ledger) === proof) && inRange(l.date, f) && amountOk(l.amount, f) && codingOk(ledger.codingOfLine(l), f) && textOk(haystack(l, ledger), f.q))
     .sort((a, b) => b.l.date.localeCompare(a.l.date) || b.l.id.localeCompare(a.l.id))
   const paging = usePaging(shown, JSON.stringify([view, f, proof]))
-  const income = shown.filter((i) => i.l.amount > 0).reduce((n, i) => n + i.l.amount, 0)
-  const cost = shown.filter((i) => i.l.amount < 0).reduce((n, i) => n + i.l.amount, 0)
+  // Filtered by cost center or category, a booking counts only with its part on the selection (a split insurance counts 60 %, not the whole line),
+  // and the Umlage of flights on the selection is added: the same figures as the Ergebnis, for any period.
+  const cats = new Map(ledger.categories.map((c) => [c.id, c]))
+  const hit = (c: Coding) => (!f.cc || c.costCenterId === f.cc) && (!f.cat || c.categoryId === f.cat)
+  const internalParts = coded ? ledger.internal.filter((p) => inRange(p.date, f)).flatMap((p) => p.coding.filter(hit).map((c) => ({ c, value: (cats.get(c.categoryId)?.type === 'Kosten' ? -1 : 1) * c.amount }))) : []
+  const codedParts = coded ? [...shown.flatMap(({ l }) => ledger.codingOfLine(l).filter(hit).map((c) => ({ c, value: (l.amount < 0 ? -1 : 1) * c.amount }))), ...internalParts] : []
+  const umlage = internalParts.reduce((n, x) => n + x.value, 0)
+  const income = coded ? codedParts.filter((x) => cats.get(x.c.categoryId)?.type === 'Ertrag').reduce((n, x) => n + x.value, 0) : shown.filter((i) => i.l.amount > 0).reduce((n, i) => n + i.l.amount, 0)
+  const cost = coded ? codedParts.filter((x) => cats.get(x.c.categoryId)?.type !== 'Ertrag').reduce((n, x) => n + x.value, 0) : shown.filter((i) => i.l.amount < 0).reduce((n, i) => n + i.l.amount, 0)
 
   return (
     <div className="space-y-3">
@@ -97,9 +108,10 @@ export default function Journal({ ledger, preset }: { ledger: Ledger; preset?: J
         {paging.bar}
         <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-1 border-t border-line bg-slate-50 px-4 py-2 text-xs text-muted">
           <span>{shown.length} Buchungen</span>
-          <span>Einnahmen <b className="tabular-nums text-ok">{eur(income)}</b></span>
-          <span>Ausgaben <b className="tabular-nums text-bad">{eur(cost)}</b></span>
-          <span>Saldo <b className="tabular-nums text-ink">{eur(income + cost)}</b></span>
+          {coded && umlage !== 0 && <span>davon Umlage aus Flügen <b className="tabular-nums text-ink">{eur(umlage)}</b></span>}
+          <span>{coded ? 'Erträge' : 'Einnahmen'} <b className="tabular-nums text-ok">{eur(income)}</b></span>
+          <span>{coded ? 'Kosten' : 'Ausgaben'} <b className="tabular-nums text-bad">{eur(cost)}</b></span>
+          <span>{coded ? 'Ergebnis' : 'Saldo'} <b className="tabular-nums text-ink">{eur(income + cost)}</b></span>
         </div>
       </Card>
 
@@ -133,11 +145,13 @@ function MoreTodo({ ledger }: { ledger: Ledger }) {
   const mayCountersign = useCountersign()
   const toSign = ledger.lines.filter((l) => proofOf(l, ledger) === 'unterschrift' && mayCountersign(ledger.exempt[l.id]))
   const expenses = can('billing.bank.manage') ? ledger.expenses.filter((x) => x.status === 'offen') : []
+  const orders = ledger.payoutOrders.filter((o) => !o.lineId)
   const links: { label: string; hint: string; to?: string; onClick?: () => void }[] = [
     ...(expenses.length ? [{ label: `${expenses.length} Auslagen zur Prüfung`, hint: eur(expenses.reduce((n, x) => n + (ledger.receipts.find((r) => r.id === x.receiptId)?.amount ?? x.own?.doc.amount ?? 0), 0)), to: '/finanzen?tab=auslagen' }] : []),
     ...(unpaid.length ? [{ label: `${unpaid.length} Rechnungen ohne Zahlung`, hint: eur(unpaid.reduce((n, r) => n + r.amount, 0)), to: '/finanzen?tab=rechnungen&status=ohne' }] : []),
     ...(minus.length && can('billing.accounts.view') ? [{ label: `${minus.length} Mitglieder im Minus`, hint: eur(minus.reduce((n, m) => n + (ledger.balances[m.id] ?? m.balance), 0)), to: '/finanzen?tab=konten&filter=minus' }] : []),
     ...(toCharge.length && can('billing.flights.charge') ? [{ label: `${toCharge.length} Flüge zu verrechnen`, hint: eur(toCharge.reduce((n, x) => n + x.amount, 0)), to: '/bordbuch?nur=verrechnen' }] : []),
+    ...(orders.length ? [{ label: orders.length === 1 ? `Zahlungsauftrag an ${members.find((m) => m.id === orders[0].memberId)?.name}` : `${orders.length} Zahlungsaufträge offen`, hint: eur(-orders.reduce((n, o) => n + o.amount, 0)), to: orders.length === 1 ? `/mitglieder/${orders[0].memberId}?tab=konto` : '/finanzen?tab=konten' }] : []),
     ...(toSign.length ? [{ label: `${toSign.length} Eigenbelege gegenzeichnen`, hint: eur(toSign.reduce((n, l) => n + l.amount, 0)), to: '/finanzen?tab=rechnungen&status=ausnahmen' }] : []),
   ]
   if (links.length === 0) return null
