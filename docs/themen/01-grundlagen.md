@@ -2,20 +2,6 @@
 
 Produktrahmen und die Bedienregeln, die überall gelten.
 
-## Produkt und Rahmen
-
-- FlightHub ist ein komplett eigenes Produkt. Die Spezifikation kommt vor dem Bau und funktioniert wie ein Benutzerhandbuch (spezifikations- und testgetrieben).
-- Ziele: wenig technische Schulden, leicht verständliche Bedienung, gute Performance.
-- **Eine Plattform für alles:** Mitglieder, Flugbetrieb, Sprungbetrieb und Finanzen (Bankdaten, Barausgaben, Belege, Rechnungen an Dritte). Ein zweites Programm für Buchhaltung oder Mitgliederverwaltung ist nicht nötig.
-- Aus dem echten Geldfluss ist sichtbar, ob die Sparten tragen (Sportspringen, Tandem, Charter von Mitgliedern, Charter an andere Clubs), auch als gemeinnütziger Verein.
-- Dynamisch: beliebig viele Flugzeuge; ein Flugzeug nur für Springen oder nur für Charter; ein Verein betreibt eventuell nur eines von beiden.
-- Betrieb: weniger als zehn Vereine, **eine Installation pro Verein**, jeder hostet selbst, kein Mandantensystem.
-- Sprache: Deutsch und Englisch; Währung EUR.
-- Ausweise und Lizenzen werden nicht gescannt, nur verfolgt (Art, Ablaufdatum).
-- Geräte: am Sprungtag meist Tablet, gelegentlich Handy; sonst der PC (Verrechnung, Mitglieder, Flugzeugdaten, Tickets, Shop). Manifest, Check-in, Bordbuch, AFP und Mein Konto sind für Tablet und Handy gebaut.
-- Nicht jetzt: Notruf mit Position bei Außenlandung, eigene Mobile-App.
-- Grundton: einfach halten. Der Verein ist gemeinnützig, es geht um Gemeinschaft und Freude am Fliegen und Springen, nicht um eine Firma.
-
 ## Im Mock-up
 
 - **Ein klarer Weg zum Ziel.** Ausnahmen sind diskret, brauchen Grund und Bestätigung und werden dokumentiert.
@@ -30,6 +16,19 @@ Produktrahmen und die Bedienregeln, die überall gelten.
 - Formulare sind zweisprachig (Deutsch, Englisch); die Oberfläche des Mock-ups ist Deutsch.
 
 ## Noch nicht im Mock-up
+
+**Produkt und Rahmen**
+- FlightHub ist ein komplett eigenes Produkt. Die Spezifikation kommt vor dem Bau und funktioniert wie ein Benutzerhandbuch (spezifikations- und testgetrieben).
+- Ziele: wenig technische Schulden, leicht verständliche Bedienung, gute Performance.
+- **Eine Plattform für alles:** Mitglieder, Flugbetrieb, Sprungbetrieb und Finanzen (Bankdaten, Barausgaben, Belege, Rechnungen an Dritte). Ein zweites Programm für Buchhaltung oder Mitgliederverwaltung ist nicht nötig.
+- Aus dem echten Geldfluss ist sichtbar, ob die Sparten tragen (Sportspringen, Tandem, Charter von Mitgliedern, Charter an andere Clubs), auch als gemeinnütziger Verein.
+- Dynamisch: beliebig viele Flugzeuge; ein Flugzeug nur für Springen oder nur für Charter; ein Verein betreibt eventuell nur eines von beiden.
+- Betrieb: weniger als zehn Vereine, **eine Installation pro Verein**, jeder hostet selbst, kein Mandantensystem.
+- Sprache: Deutsch und Englisch; Währung EUR.
+- Ausweise und Lizenzen werden nicht gescannt, nur verfolgt (Art, Ablaufdatum).
+- Geräte: am Sprungtag meist Tablet, gelegentlich Handy; sonst der PC (Verrechnung, Mitglieder, Flugzeugdaten, Tickets, Shop). Manifest, Check-in, Bordbuch, AFP und Mein Konto sind für Tablet und Handy gebaut.
+- Nicht jetzt: Notruf mit Position bei Außenlandung, eigene Mobile-App.
+- Grundton: einfach halten. Der Verein ist gemeinnützig, es geht um Gemeinschaft und Freude am Fliegen und Springen, nicht um eine Firma.
 
 - Echte Kosten inklusive Fixkosten, um einen angemessenen Charter-Satz für Mitglieder zu berechnen (Methode offen, siehe [Finanzen](08-finanzen.md)).
 - Systematisch geprüfte Ansicht auf Handy und Tablet.

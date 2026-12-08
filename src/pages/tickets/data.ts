@@ -50,7 +50,7 @@ export interface Person { first: string; last: string; email: string; phone?: st
 export const fullName = (p: Pick<Person, 'first' | 'last'>) => `${p.first} ${p.last}`.trim()
 /** `legacy`: paid in the earlier system, there is no posting in Finanzen. */
 export type PayMethod = 'online' | 'bank' | 'cash' | 'legacy'
-export const PAY_NAME: Record<PayMethod, string> = { online: 'Online', bank: 'Überweisung', cash: 'Bar', legacy: 'Altsystem' }
+export const PAY_NAME: Record<PayMethod, string> = { online: 'Online', bank: 'Überweisung', cash: 'Bar', legacy: 'Übernommen' }
 /**
  * A staff member checked the confirmation of a bank transfer although the money is not in Finanzen yet (the guest may fly meanwhile).
  * It is NOT a payment: the treasurer still assigns the real bank line later, which clears the proof.
@@ -179,7 +179,7 @@ const rawVouchers: Voucher[] = [
   { code: 'GS-1031', typeId: 'p3', buyer: person('Katharina Pichler'), bought: '2026-03-30', validUntil: '2027-03-30', price: 220, pay: 'online', paid: true, status: 'redeemed_noshow', log: [bought('2026-03-30', 220, 'online'), ev('l2', '2026-10-24 17:10', 'Nicht erschienen am 24.10.2026, Gutschein verfällt', 'Manifest')] },
   { code: 'GS-1020', typeId: 'p3', buyer: person('Stefan Haas'), bought: '2025-09-05', validUntil: '2026-09-05', price: 200, pay: 'online', paid: true, status: 'expired', log: [bought('2025-09-05', 200, 'online'), ev('l2', '2026-09-06 00:05', 'Abgelaufen')] },
   { code: 'GS-1033', typeId: 'p3', buyer: person('Doris Leitner'), bought: '2026-07-07', validUntil: '2027-07-07', price: 220, pay: 'cash', paid: true, status: 'cancelled', statusBeforeCancel: 'active', cancelReason: 'Käuferin hat den Gutschein zurückgegeben', log: [bought('2026-07-07', 220, 'cash'), ev('l2', '2026-09-18 15:22', 'Storniert: Käuferin hat den Gutschein zurückgegeben', 'Eva Steiner')] },
-  { code: 'GS-1010', typeId: 'p3', buyer: person('Gerhard Wallner'), bought: '2025-04-02', validUntil: '2026-04-02', price: 200, pay: 'legacy', paid: true, legacy: true, status: 'expired', log: [ev('b', '2026-01-05 10:00', 'Aus Altsystem übernommen, Code GS-1010', 'Eva Steiner')] },
+  { code: 'GS-1010', typeId: 'p3', buyer: person('Gerhard Wallner'), bought: '2025-04-02', validUntil: '2026-04-02', price: 200, pay: 'legacy', paid: true, legacy: true, status: 'expired', log: [ev('b', '2026-01-05 10:00', 'Übernommen, Code GS-1010', 'Eva Steiner')] },
 ]
 export const seedVouchers = rawVouchers.map(withPaidOn)
 

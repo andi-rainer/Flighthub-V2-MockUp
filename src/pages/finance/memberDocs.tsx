@@ -23,7 +23,7 @@ export interface MoneyDoc {
   /** The booking on the money account (bank, Kassa), when known. */ lineId?: string
   /** Balance before and after; unknown for documents made from older bookings. */ before?: number; after?: number
   /** Above the cap (Obergrenze Guthaben): confirmed by the treasurer with a reason. */ over?: { reason: string; by: string }
-  /** Payout: why, and the member's IBAN. */ reason?: string; iban?: string
+  /** Payout: why, how (bank or Kassa) and the member's IBAN when known. */ reason?: string; via?: 'bank' | 'kassa'; iban?: string
   by: string
 }
 export const DOC_TITLE: Record<MoneyDocKind, string> = { einzahlung: 'Einzahlungsbestätigung', quittung: 'Quittung', auszahlung: 'Auszahlungsbeleg' }
@@ -179,7 +179,7 @@ export function MoneyDocSheet({ doc }: { doc: MoneyDoc }) {
             {doc.before !== undefined && row('Stand vorher', eur(doc.before))}
             {doc.after !== undefined && row('Stand danach', eur(doc.after))}
             {doc.kind === 'auszahlung' && doc.iban && row('Überwiesen auf', doc.iban)}
-            {doc.kind === 'auszahlung' && !doc.iban && row('Weg', 'Bar aus der Kassa')}
+            {doc.kind === 'auszahlung' && !doc.iban && row('Weg', doc.via === 'bank' ? 'Überweisung' : 'Bar aus der Kassa')}
             {doc.reason && row('Grund', doc.reason)}
             {doc.over && row('Über der Obergrenze bestätigt', doc.over.reason)}
           </tbody>
@@ -214,7 +214,7 @@ export function PayoutPanel({ member, ledger, onDone }: { member: Member; ledger
     // A transfer is only an order: the treasurer sends it in online banking, the bank line books it and makes the Auszahlungsbeleg.
     if (via === 'bank') { ledger.orderPayout({ memberId: member.id, amount: value, iban: iban.trim(), reason: reason.trim(), by }); onDone(); return }
     const lineId = ledger.payout({ memberId: member.id, amount: value, accountId: CASH_ID, text: 'Auszahlung Guthaben bar' })
-    onDone(addMoneyDoc({ kind: 'auszahlung', memberId: member.id, amount: value, dm: dmOf(TODAY_ISO), lineId, before: balance, after: Math.round((balance - value) * 100) / 100, reason: reason.trim(), by }))
+    onDone(addMoneyDoc({ kind: 'auszahlung', memberId: member.id, amount: value, dm: dmOf(TODAY_ISO), lineId, before: balance, after: Math.round((balance - value) * 100) / 100, reason: reason.trim(), via: 'kassa', by }))
   })
   return (
     <ActionPanel title="Guthaben auszahlen" confirm={via === 'bank' ? 'Zahlungsauftrag anlegen' : value > 0 ? `${eur(value)} auszahlen` : 'Auszahlen'} disabled={!ok} onCancel={() => onDone()} onConfirm={pay}>

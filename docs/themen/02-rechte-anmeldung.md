@@ -8,7 +8,7 @@ Wer was darf, und wie man sich sicher anmeldet, auch auf fremden Geräten.
 - Das System ist von Anfang an **berechtigungsbasiert**. Rechte hängen ausschließlich an **Funktionen**; Funktionen sind die einzige Quelle.
 - Ein **Katalog** mit Codes (z. B. `billing.periods.release`), Markierung **„sensibel“** und **Voraussetzungen** zwischen Rechten. Menü und Seiten hängen an den Codes.
 - Gelöschte oder gesperrte Mitglieder haben keine Rechte.
-- Obmann, Schriftführer und Kassier haben alle Rechte.
+- Obmann, Schriftführer und Kassier haben alle Rechte außer den Teilnahme-Rechten („Sprungflüge fliegen“, „Als Sportspringer springen“); diese haben nur die fachlichen Funktionen. `[Entwurf]` für die Ausnahme.
 - **Sperrschutz:** Die letzte Person mit „Berechtigungen verwalten“ kann nicht entfernt werden.
 - **Funktionen sind nur vorbefüllt:** elf Funktionen (Pilot, Fluglehrer, Chefpilot, Tandem-Master, Skydive-Instruktor, Sportspringer, Skydive-Pilot, Manifest-Koordinator, Kassier, Obmann, Schriftführer); umbenennen (Name, Gruppe), löschen (nennt vorher alle Inhaber), neu anlegen (optional mit den Rechten einer anderen Funktion). Funktion zuweisen in drei Schritten in der Mitgliederakte.
 - **Verhalten hängt an Berechtigungen, nie am Namen einer Funktion** (Funktionen sind umbenennbar und löschbar). Beispiele: „Sprungflüge fliegen“ (als Pilot eintragbar), „Als Sportspringer springen“ (einchecken, einteilbar). Ausnahme: Dienste am Sprungtag fragen bewusst nach Funktionen.
@@ -28,7 +28,7 @@ Wer was darf, und wie man sich sicher anmeldet, auch auf fremden Geräten.
 ## Offen
 
 - `[Offen]` **Zeitlich begrenzte Zuweisung** einer Funktion (gültig von–bis): bisher nie gebraucht; ob nötig.
-- `[Vorschlag]` **Teilnahme-Berechtigungen nicht automatisch für Verwaltungsfunktionen:** „Sprungflüge fliegen“ und „Als Sportspringer springen“ sind im Mock-up nur den fachlichen Funktionen zugeordnet. Die Regel „Obmann, Schriftführer und Kassier haben alle Rechte“ gäbe sie sonst jedem Vorstandsmitglied, auch ohne Lizenz.
+- `[Offen]` **Teilnahme-Rechte nicht für Verwaltungsfunktionen** (so im Mock-up): bestätigen. Ohne die Ausnahme hätte jedes Vorstandsmitglied sie, auch ohne Lizenz.
 - `[Vorschlag]` **Pflichten je Funktion** (gültige Dokumente): siehe [Mitglieder](03-mitglieder.md).
 - `[Vorschlag]` **Rechte als Katalog im Code plus Datenbank**, mit Prüftests gegen Abweichungen.
 - `[Vorschlag]` **Sicherheit als Modul-Schalter:** Fristen für öffentliche Geräte je Verein, QR-Anmeldung ein/aus.

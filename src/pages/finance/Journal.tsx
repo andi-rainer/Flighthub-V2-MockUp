@@ -64,7 +64,9 @@ export default function Journal({ ledger, preset }: { ledger: Ledger; preset?: J
   // and the Umlage of flights on the selection is added: the same figures as the Ergebnis, for any period.
   const cats = new Map(ledger.categories.map((c) => [c.id, c]))
   const hit = (c: Coding) => (!f.cc || c.costCenterId === f.cc) && (!f.cat || c.categoryId === f.cat)
-  const internalParts = coded ? ledger.internal.filter((p) => inRange(p.date, f)).flatMap((p) => p.coding.filter(hit).map((c) => ({ c, value: (cats.get(c.categoryId)?.type === 'Kosten' ? -1 : 1) * c.amount }))) : []
+  // An Umlage has no account, text, amount, Beleg or status of its own: any of those filters leaves it out.
+  const internalOk = coded && view === 'alle' && !f.account && !f.q && !f.min && !f.max && !f.supplier && !proof
+  const internalParts = internalOk ? ledger.internal.filter((p) => inRange(p.date, f)).flatMap((p) => p.coding.filter(hit).map((c) => ({ c, value: (cats.get(c.categoryId)?.type === 'Kosten' ? -1 : 1) * c.amount }))) : []
   const codedParts = coded ? [...shown.flatMap(({ l }) => ledger.codingOfLine(l).filter(hit).map((c) => ({ c, value: (l.amount < 0 ? -1 : 1) * c.amount }))), ...internalParts] : []
   const umlage = internalParts.reduce((n, x) => n + x.value, 0)
   const income = coded ? codedParts.filter((x) => cats.get(x.c.categoryId)?.type === 'Ertrag').reduce((n, x) => n + x.value, 0) : shown.filter((i) => i.l.amount > 0).reduce((n, i) => n + i.l.amount, 0)

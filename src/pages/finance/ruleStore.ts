@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { type BankLine, type Split, type Target } from '../../data'
+import { members, type BankLine, type Split, type Target } from '../../data'
 import { type Ledger } from './ledger'
 
 /**
@@ -46,8 +46,12 @@ export function suggestionOf(l: BankLine, ledger: Ledger, all: Rule[]): (NonNull
   const r = ruleOf(l, all)
   if (l.suggestion) return { ...l.suggestion, rule: r && JSON.stringify(ruleTarget(r, ledger)) === JSON.stringify(l.suggestion.target) ? r : undefined }
   if (!r) {
-    // An outgoing transfer of the amount of an open payout order: the order is carried out.
-    const order = l.amount < 0 ? ledger.payoutOrders.find((o) => !o.lineId && Math.abs(o.amount + l.amount) < 0.005) : undefined
+    // An outgoing transfer that carries out an open payout order: same amount, and the bank text names the order (Verwendungszweck or the
+    // member). The amount alone is no evidence; with two candidates nothing is suggested.
+    const text = l.text.toLowerCase()
+    const names = (o: Ledger['payoutOrders'][number]) => [o.ref, members.find((m) => m.id === o.memberId)?.name ?? ''].some((s) => s !== '' && text.includes(s.toLowerCase()))
+    const orders = l.amount < 0 ? ledger.payoutOrders.filter((o) => !o.lineId && Math.abs(o.amount + l.amount) < 0.005 && names(o)) : []
+    const order = orders.length === 1 ? orders[0] : undefined
     if (order) return { target: { kind: 'konto', memberId: order.memberId }, confidence: 0.95, why: `Zahlungsauftrag vom ${order.at.slice(8)}.${order.at.slice(5, 7)}.` }
     // The counter booking of a transfer that another account already suggests (cash deposit in the Kassa ↔ ATM withdrawal on the bank).
     const day = (iso: string) => Date.parse(`${iso}T12:00:00Z`) / 86_400_000

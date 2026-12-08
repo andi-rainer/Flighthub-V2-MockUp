@@ -1,6 +1,6 @@
 # Der Klickdummy (Mock-up)
 
-Kein Produkt: Er zeigt UI, UX und Abläufe, damit später nach Screenshots und Klickfolgen gebaut werden kann. Alle Daten sind erfundene Beispieldaten; es gibt kein Backend und keine Speicherung (ein Neuladen setzt alles zurück). Was er je Thema zeigt, steht unter [themen/](themen/).
+Kein Produkt: Er zeigt UI, UX und Abläufe, damit später nach Screenshots und Klickfolgen gebaut werden kann. Alle Daten sind erfundene Beispieldaten; es gibt kein Backend und keine Speicherung (ein Neuladen setzt alle Daten zurück; nur die Anmeldung bleibt im selben Browser-Tab erhalten). Was er je Thema zeigt, steht unter [themen/](themen/).
 
 ## Betrieb und Technik
 

@@ -32,8 +32,8 @@
 
 **Belege und Rechnungen**
 - **Belegprinzip: Die Belege einer Buchung decken ihren Betrag exakt**, keine Über- oder Unterdeckung. Eine Buchung kann mehrere Rechnungen begleichen; eine Gutschrift zählt negativ. Was als Beleg zählt:
-  - *Ausgang:* Lieferantenrechnung(en) und Gutschriften; ohne Fremdbeleg ein **Eigenbeleg mit zwei Unterschriften**.
-  - *Eingang:* der **eigene Ausgangsbeleg**, und der kommt mit der Zuordnung: der verkaufte Gutschein oder das Ticket, die Einzahlungsbestätigung eines Betriebskontos (bei Auszahlung der Auszahlungsbeleg). Sonst ein hochgeladener Ausgangsbeleg (Ausgangsrechnung, Beitragsvorschreibung, Auszahlungsbericht des Shops).
+  - *Ausgang:* Lieferantenrechnung(en) und Gutschriften; ohne Fremdbeleg ein **Eigenbeleg mit zwei Unterschriften**. Bei Auszahlung von einem Betriebskonto der Auszahlungsbeleg.
+  - *Eingang:* der **eigene Ausgangsbeleg**, und der kommt mit der Zuordnung: der verkaufte Gutschein oder das Ticket, die Einzahlungsbestätigung eines Betriebskontos. Sonst ein hochgeladener Ausgangsbeleg (Ausgangsrechnung, Beitragsvorschreibung, Auszahlungsbericht des Shops).
   - *Bankzinsen, Bankspesen, Spenden:* „Kontoauszug genügt“, ohne Eigenbeleg.
   - *Umbuchung:* die Gegenbuchung.
   - **Differenzposten**, wenn Zahlung und Belege begründet abweichen: **Skonto**, **Bankspesen** (eigene Kostenstelle und Kostenart, Standard „Verein allgemein · Bankspesen“), **Rundung** (`[Entwurf]` bis 1 €). Je Posten Art, Begründung, Person und Tag.

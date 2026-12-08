@@ -94,7 +94,7 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
       else for (const d of drafts.filter((x) => x.mode === 'konto')) {
         const value = own(d) / 100
         const order = openOrders.find((o) => o.memberId === d.memberId && Math.abs(o.amount - value) < 0.005)
-        addMoneyDoc({ kind: 'auszahlung', memberId: d.memberId, amount: value, dm: dmOf(line.date), lineId: line.id, before: balanceOf(d.memberId), after: Math.round((balanceOf(d.memberId) - value) * 100) / 100, reason: order?.reason ?? 'Überweisung', iban: order?.iban, by: order?.by ?? by })
+        addMoneyDoc({ kind: 'auszahlung', memberId: d.memberId, amount: value, dm: dmOf(line.date), lineId: line.id, before: balanceOf(d.memberId), after: Math.round((balanceOf(d.memberId) - value) * 100) / 100, reason: order?.reason ?? 'Überweisung', via: 'bank', iban: order?.iban, by: order?.by ?? by })
       }
     }
     onClose()

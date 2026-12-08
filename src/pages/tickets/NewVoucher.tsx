@@ -49,7 +49,7 @@ export default function NewVoucher({ onClose, onCreated }: { onClose: () => void
       pay: legacy ? 'legacy' : 'bank', paid: legacy, paidOn: legacy ? day : undefined, status: legacy ? 'active' : 'unpaid',
       legacy: legacy || undefined, message: message.trim() || undefined,
       log: [
-        newLog(TODAY_ISO, actor, legacy ? `Aus Altsystem übernommen, Code ${finalCode}` : `Ausgestellt, ${eur(type.price)}${pay.mode === 'open' ? ', Zahlung offen' : ''}`),
+        newLog(TODAY_ISO, actor, legacy ? `Übernommen, Code ${finalCode}` : `Ausgestellt, ${eur(type.price)}${pay.mode === 'open' ? ', Zahlung offen' : ''}`),
         ...(send && !legacy ? [newLog(TODAY_ISO, 'System', `Gutschein-PDF an ${email.trim()} gesendet`)] : []),
         ...(comment.trim() ? [newLog(TODAY_ISO, actor, comment.trim(), 'comment')] : []),
       ],
@@ -74,7 +74,7 @@ export default function NewVoucher({ onClose, onCreated }: { onClose: () => void
         <Field label="Kommentar (nur intern)"><textarea aria-label="Kommentar" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} className={area} /></Field>
         {!legacy && <div className="flex items-center justify-between rounded-lg border border-line px-3 py-2.5"><span className="font-medium">Gutschein-PDF per Mail senden</span><Switch checked={send} onChange={setSend} label="PDF senden" /></div>}
         <div className="space-y-3 rounded-lg border border-line p-3">
-          <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={legacy} onChange={(e) => setLegacy(e.target.checked)} />Gutschein aus Altsystem übernehmen</label>
+          <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={legacy} onChange={(e) => setLegacy(e.target.checked)} />Bereits verkauften Gutschein übernehmen</label>
           {legacy && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Code"><input aria-label="Alter Code" value={code} onChange={(e) => setCode(e.target.value)} className={input} />{codeTaken && <span className="mt-1 block text-xs text-bad">Diesen Code gibt es schon</span>}</Field>

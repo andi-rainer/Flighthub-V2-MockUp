@@ -531,6 +531,8 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void, seedInternal: I
       } else if (src?.kind === 'bank' && src.lineId && done[src.lineId]?.kind === 'konto') {
         const lineId = src.lineId
         setDone((d) => { const { [lineId]: _gone, ...rest } = d; return rest })
+        // The payout order this line carried out is open again (its credit reserved), unlike orders done by other lines.
+        setPayoutOrders((os) => os.map((o) => (o.lineId === lineId && o.memberId === memberId ? { ...o, lineId: undefined } : o)))
         say(`Storno gebucht: ${eur(-e.amount)}, die Bankzeile ist wieder offen`)
       } else say(`Storno gebucht: ${eur(-e.amount)}`)
     },
