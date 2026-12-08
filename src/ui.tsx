@@ -229,7 +229,7 @@ export function usePaging<T>(rows: T[], resetKey: string, sizes: number[] = [25,
   }
 }
 
-/** The FlightHub logo (the V1 app icon). The picture has a white margin around the rounded square, which is cropped away here. */
+/** The FlightHub logo. The picture has a white margin around the rounded square, which is cropped away here. */
 export function Logo({ size = 32 }: { size?: number }) {
   return (
     <span className="block shrink-0 overflow-hidden" style={{ width: size, height: size, borderRadius: size * 0.23 }} aria-label="FlightHub">

@@ -2,13 +2,13 @@ import clsx from 'clsx'
 import { Lock, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { members } from '../../data'
-import { CATEGORY_LABELS, NEW_IN_V2, PERMISSION_CATALOG, isCurrent, isPermission, labelOf, missingRequirements, permissionRequirements, permissionsNeeding, withRequirements, type Permission } from '../../permissions'
+import { CATEGORY_LABELS, PERMISSION_CATALOG, isCurrent, isPermission, labelOf, missingRequirements, permissionRequirements, permissionsNeeding, withRequirements, type Permission } from '../../permissions'
 import { TODAY_ISO, useApp } from '../../state'
 import { Badge, Banner, Button, Card, Drawer, RowMenu, type RowAction } from '../../ui'
 import FunctionDialog, { type FunctionMode } from './FunctionDialog'
 
 /**
- * Functions and their permissions. Logic as in V1: functions are the only grant, the grants are editable data,
+ * Functions and their permissions: functions are the only grant, the grants are editable data,
  * permissions that need another one bring it along and stay while needed, and the last holder of
  * `permissions.manage` can never be removed (lockout guard).
  */
@@ -99,7 +99,7 @@ function Editor({ fn, onClose }: { fn: string; onClose: () => void }) {
                       <input type="checkbox" className="mt-1 h-4 w-4" checked={p.grantedToAll || sel.has(p.code)} disabled={locked} onChange={(e) => toggle(p.code as Permission, e.target.checked)} />
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">{labelOf(p.code)}
-                          {p.grantedToAll && <Badge>Alle</Badge>}{p.sensitive && <Badge tone="warn"><Lock size={10} className="mr-1" />Sensibel</Badge>}{NEW_IN_V2.has(p.code) && <Badge tone="info">neu in V2</Badge>}</span>
+                          {p.grantedToAll && <Badge>Alle</Badge>}{p.sensitive && <Badge tone="warn"><Lock size={10} className="mr-1" />Sensibel</Badge>}</span>
                         <span className="block font-mono text-[11px] text-muted">{p.code}</span>
                         {needs.length > 0 && sel.has(p.code) && <span className="block text-xs text-muted">Benötigt: {needs.map(labelOf).join(', ')}</span>}
                         {neededFor.length > 0 && <span className="block text-xs text-muted">Wird benötigt für: {neededFor.map(labelOf).join(', ')}</span>}

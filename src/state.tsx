@@ -2,7 +2,7 @@ import { DEFAULT_CATALOG, DEFAULT_REVIVE, seedTickets, seedVouchers, type Catalo
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { initialCostCenters, members, registerMember, type Jumper, type Member } from './data'
 import { F, FUNCTIONS, permissionsFor, seedGrants, type Assignment, type FunctionDef, type Grants, type Permission } from './permissions'
-import { useLedger, type Ledger, type PaymentEvent } from './pages/finance/ledger'
+import { flightUmlage, useLedger, type InternalPosting, type Ledger, type PaymentEvent } from './pages/finance/ledger'
 import { payTicket, payVoucher } from './pages/tickets/payments'
 import { docStateOf, seedMemberDocs, type MemberDoc, type MemberDocView } from './pages/members/memberDocs'
 import { DEFAULT_MODULES, type ModulesConfig } from './modules'
@@ -12,7 +12,7 @@ import { details as seedDetails, seedPaxLimits, type Detail, type PaxLimits } fr
 import { DEFAULT_SETTINGS, seedBookings, seedDays, tandemJumper, type ManifestDay, type ManifestSettings, type TandemBooking } from './pages/manifest/data'
 import { defaultClub, defaultLayout, designFrom, initialApplications, initialFees, initialForms, initialPatterns, membershipTypes, type Application, type Branding, type ClubData, type Fee, type Layout, type FeePattern, type FormTemplate, type MembershipType } from './pages/members/data'
 
-// ---------- Who is signed in: functions give permissions (logic adopted from V1) ----------
+// ---------- Who is signed in: functions give permissions ----------
 export type Perm = Permission
 export interface Persona { id: string; label: string; role: string; memberId: string; functions: string[]; perms: Set<string> }
 export const TODAY_ISO = '2026-11-07'
@@ -127,7 +127,7 @@ const historicEntries: LogEntry[] = (() => {
 /** Flights are never charged automatically. The treasurer confirms each one. */
 export interface FlightCharge {
   id: string; logId?: number; date: string; aircraft: string; pilot: string; kind: string; minutes: number; amount: number
-  split: { who: string; memberId?: string; percent: number }[]; state: 'offen' | 'verrechnet'
+  split: { who: string; memberId?: string; costCenterId?: string; percent: number }[]; state: 'offen' | 'verrechnet'
 }
 export const memberIdByName = (n: string) => members.find((m) => m.name === n)?.id
 /** Seed data only: the booking and price of the first flights come from the default kinds. The live ones come from the club's kinds. */
@@ -140,6 +140,10 @@ const seedFlights: FlightCharge[] = [
   { id: 'f2', logId: 2, date: '24.10.', aircraft: 'OE-DZA', pilot: 'Eva Steiner', kind: 'Schulung', minutes: 65, amount: 65 * SEED_RATE, split: seedSplit('Schulung', 'Eva Steiner'), state: 'verrechnet' },
   { id: 'f3', logId: 1, date: '17.10.', aircraft: 'OE-DZA', pilot: 'Bernd Huber', kind: 'Sprungbetrieb', minutes: 301, amount: 301 * SEED_RATE, split: seedSplit('Sprungbetrieb', 'Bernd Huber'), state: 'verrechnet' },
 ]
+/** "31.10." of a flight → ISO of the running year (the dummy's flights are all of this year). */
+const flightIso = (d: string) => `${NOW_ISO.slice(0, 4)}-${d.slice(3, 5)}-${d.slice(0, 2)}`
+/** The Umlage of the flights that were charged before: their cost center parts are in the Ergebnis like every new one. */
+const seedInternal = seedFlights.filter((f) => f.state === 'verrechnet').flatMap((f) => flightUmlage(f, initialCostCenters, flightIso(f.date)) ?? []) as InternalPosting[]
 
 interface App {
   persona: Persona; setPersonaId: (id: string) => void; can: (p?: Perm | Perm[]) => boolean
@@ -283,7 +287,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setVouchers((all) => all.map((v) => (v.code === e.code ? payVoucher(v, e, TODAY_ISO) : v)))
     setTickets((all) => all.map((t) => (t.code === e.code ? payTicket(t, e, TODAY_ISO) : t)))
   }
-  const ledger = useLedger(onPayment)
+  const ledger = useLedger(onPayment, seedInternal)
   const me = members.find((m) => m.id === personaId)!
   const myAssignments = (assignments[personaId] ?? []).filter((x) => !x.until || x.until >= TODAY_ISO)
   const persona: Persona = {
@@ -321,7 +325,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       patchFlight: (id, p) => setFlights((fs) => fs.map((f) => (f.id === id && f.state === 'offen' ? { ...f, ...p } : f))),
       chargeFlights: (ids) => {
         for (const f of flights.filter((x) => ids.includes(x.id) && x.state === 'offen'))
+        {
           for (const s of f.split) if (s.memberId) ledger.charge(s.memberId, (f.amount * s.percent) / 100, `Flug ${f.date} ${f.aircraft}, ${f.minutes} min (${s.percent} %)`)
+          // Parts on cost centers are booked too (Umlage), never dropped: the Sparte carries its share, the aircraft keeps its full cost.
+          const umlage = flightUmlage(f, ledger.costCenters, flightIso(f.date))
+          if (umlage) ledger.postInternal(umlage)
+        }
         setFlights((fs) => fs.map((f) => (ids.includes(f.id) ? { ...f, state: 'verrechnet' } : f)))
       },
       apps, setApps, forms, setForms, fees, setFees, club, setClub, layout, setLayout, branding,

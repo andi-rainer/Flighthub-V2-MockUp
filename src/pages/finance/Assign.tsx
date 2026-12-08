@@ -10,11 +10,11 @@ import { field } from '../tickets/parts'
 import { fullName, refundOpen } from '../tickets/data'
 import { payTarget } from '../tickets/payments'
 import LineReceipts from './LineReceipts'
-import { type Ledger } from './ledger'
+import { dmOf, type Ledger } from './ledger'
 import { cents, confLabel, Dot, euros } from './parts'
 import { suggestionOf, useRules } from './ruleStore'
 import { counterCandidates } from './status'
-import { DepositSplit, depositBlocked, recordDeposit } from './memberDocs'
+import { addMoneyDoc, DepositSplit, depositBlocked, recordDeposit } from './memberDocs'
 
 /** One part of the amount as it is edited: a target of its own. A line with one part books the whole amount. */
 interface Draft { key: number; amount: string; mode: 'konto' | 'buchung' | 'zahlung' | 'umbuchung'; memberId: string; /** Deposit above the cap (Obergrenze Guthaben): the treasurer's reason. */ overReason?: string; payCode: string; splits: Split[]; receiptId?: string; /** Transfer: the other own account and its counter booking ('' = create one). */ accountId: string; counterId: string }
@@ -27,7 +27,6 @@ let draftKey = 1
  */
 export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledger; onClose: () => void }) {
   const { hasAccount, vouchers, tickets, loads, persona } = useApp()
-  const accountMembers = members.filter((m) => hasAccount(m.id))
   const type = line.amount < 0 ? 'Kosten' : 'Ertrag'
   const rules = useRules()
   const suggestion = suggestionOf(line, ledger, rules)
@@ -35,18 +34,27 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
   const ownAccounts = ledger.accounts.filter((a) => !a.archived && a.id !== line.accountId)
   const total = Math.round(Math.abs(line.amount) * 100)
   const ccs = ledger.costCenters.filter((c) => !c.archived)
-  const cats = ledger.categories.filter((c) => !c.archived && c.type === type)
+  const cats = ledger.categories.filter((c) => !c.archived && !c.internal && c.type === type)
   const flown = (bookingId?: string) => !!bookingId && loads.some((l) => l.status === 'gelandet' && l.jumpers.some((j) => j.bookingId === bookingId && !j.noShow))
   /** Open payments (incoming) or open refunds (outgoing) of vouchers and tickets. A checked transfer confirmation comes first, a guest who already flew even more so. */
   const payables = [
     ...(line.amount > 0 ? vouchers.filter((v) => !v.paid && v.status !== 'cancelled').map((v) => ({ code: v.code, what: 'Gutschein' as const, buyer: v.buyer, price: v.price, proof: v.proof, flown: flown(v.bookingId) })) : []),
     ...tickets.filter((t) => (line.amount > 0 ? !t.paid && t.status !== 'cancelled' : refundOpen(t))).map((t) => ({ code: t.code, what: 'Ticket' as const, buyer: t.buyer, price: t.price, proof: t.proof, flown: flown(t.bookingId) })),
   ].sort((a, b) => Number(!!b.proof) - Number(!!a.proof) || Number(b.flown) - Number(a.flown))
-  const defaultSplits = (): Split[] => [{ costCenterId: ccs[0].id, categoryId: cats[0]?.id ?? '', percent: 100 }]
+  const lineReceipts = ledger.receipts.filter((r) => r.lineId === line.id)
+  /**
+   * Without a suggestion nothing is preselected: a preselected cost center would book a hangar rent as fuel with one click. The coding an
+   * invoice already carries is taken over (the invoice of a part, or the only invoice of the line); otherwise cost center and category are chosen.
+   */
+  const defaultSplits = (receiptId?: string): Split[] => {
+    const r = receiptId ? ledger.receipts.find((x) => x.id === receiptId) : lineReceipts.length === 1 ? lineReceipts[0] : undefined
+    const known = r?.splits?.filter((s) => ccs.some((c) => c.id === s.costCenterId) && cats.some((c) => c.id === s.categoryId))
+    return known?.length && known.reduce((n, s) => n + s.percent, 0) === 100 ? known : [{ costCenterId: '', categoryId: '', percent: 100 }]
+  }
   const draftOf = (t: SingleTarget | undefined, amount: string, receiptId?: string): Draft => ({
     key: draftKey++, amount, receiptId, mode: t && t.kind !== 'auslage' ? t.kind : (line.amount > 0 && /ÜW/.test(line.text) ? 'konto' : 'buchung'),
     accountId: t?.kind === 'umbuchung' ? t.accountId : '', counterId: t?.kind === 'umbuchung' ? (counterCandidates(line, t.accountId, ledger)[0]?.id ?? '') : '',
-    memberId: t?.kind === 'konto' ? t.memberId : accountMembers[0].id, payCode: t?.kind === 'zahlung' ? t.code : '', splits: t?.kind === 'buchung' ? t.splits : defaultSplits(),
+    memberId: t?.kind === 'konto' ? t.memberId : '', payCode: t?.kind === 'zahlung' ? t.code : '', splits: t?.kind === 'buchung' ? t.splits : defaultSplits(receiptId),
   })
   const likely = payables.filter((p) => p.proof && Math.round(p.price * 100) === total)
   const [drafts, setDrafts] = useState<Draft[]>(() => {
@@ -60,12 +68,11 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
   const single = drafts.length === 1
   const own = (d: Draft) => (single ? total : cents(d.amount) || 0)
   const remaining = total - drafts.reduce((n, d) => n + own(d), 0)
-  const draftValid = (d: Draft) => own(d) > 0 && (d.mode === 'umbuchung' ? single && !!d.accountId : d.mode === 'konto' ? !!d.memberId : d.mode === 'zahlung' ? d.payCode !== '' : d.splits.reduce((n, s) => n + s.percent, 0) === 100 && d.splits.every((s) => s.categoryId))
+  const draftValid = (d: Draft) => own(d) > 0 && (d.mode === 'umbuchung' ? single && !!d.accountId : d.mode === 'konto' ? !!d.memberId : d.mode === 'zahlung' ? d.payCode !== '' : d.splits.reduce((n, s) => n + s.percent, 0) === 100 && d.splits.every((s) => s.costCenterId && s.categoryId))
   const balanceOf = (id: string) => ledger.balances[id] ?? 0
   const capBlocked = (d: Draft) => line.amount > 0 && d.mode === 'konto' && depositBlocked(d.memberId, balanceOf(d.memberId), own(d) / 100, d.overReason ?? '')
   const valid = remaining === 0 && drafts.every(draftValid) && !drafts.some(capBlocked)
   const patch = (key: number, p: Partial<Draft>) => setDrafts((all) => all.map((d) => (d.key === key ? { ...d, ...p } : d)))
-  const lineReceipts = ledger.receipts.filter((r) => r.lineId === line.id)
 
   const single1 = (d: Draft): SingleTarget => {
     if (d.mode === 'konto') return { kind: 'konto', memberId: d.memberId }
@@ -77,10 +84,18 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
   const book = () => {
     if (transfer) ledger.bookTransferLine(line.id, transfer.accountId, transfer.counterId || undefined)
     else {
+      // The payout orders this line carries out, taken before booking marks them done.
+      const openOrders = ledger.payoutOrders.filter((o) => !o.lineId)
       ledger.assign(line.id, build())
       // Every deposit on a Betriebskonto gets its Einzahlungsbestätigung, linked to this bank line.
       const by = members.find((m) => m.id === persona.memberId)?.name ?? ''
       if (line.amount > 0) for (const d of drafts.filter((x) => x.mode === 'konto')) recordDeposit({ memberId: d.memberId, amount: own(d) / 100, balance: balanceOf(d.memberId), via: 'bank', dateIso: line.date, lineId: line.id, reason: d.overReason, by })
+      // A transfer to a member is a payout: its Auszahlungsbeleg, with reason and IBAN of the payout order it carries out.
+      else for (const d of drafts.filter((x) => x.mode === 'konto')) {
+        const value = own(d) / 100
+        const order = openOrders.find((o) => o.memberId === d.memberId && Math.abs(o.amount - value) < 0.005)
+        addMoneyDoc({ kind: 'auszahlung', memberId: d.memberId, amount: value, dm: dmOf(line.date), lineId: line.id, before: balanceOf(d.memberId), after: Math.round((balanceOf(d.memberId) - value) * 100) / 100, reason: order?.reason ?? 'Überweisung', via: 'bank', iban: order?.iban, by: order?.by ?? by })
+      }
     }
     onClose()
   }
@@ -119,7 +134,7 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
                   onPick={(p) => patch(d.key, { payCode: p.code, ...(single ? {} : { amount: euros(Math.round(p.price * 100)) }) })} />
               ) : d.mode === 'konto' ? (
                 <div className="block text-sm">Mitglied
-                  <MemberPicker ariaLabel="Mitglied" className="mt-1" value={d.memberId} allow={(m) => hasAccount(m.id)} rank={(m) => (sug?.kind === 'konto' && m.id === sug.memberId ? -1 : 0)} rankHint="Vorschlag zuerst" info={(m) => eur(ledger.balances[m.id] ?? m.balance)} onChange={(id) => id && patch(d.key, { memberId: id })} />
+                  <MemberPicker ariaLabel="Mitglied" className="mt-1" placeholder="Mitglied wählen" value={d.memberId || undefined} allow={(m) => hasAccount(m.id)} rank={(m) => (sug?.kind === 'konto' && m.id === sug.memberId ? -1 : 0)} rankHint="Vorschlag zuerst" info={(m) => eur(ledger.balances[m.id] ?? m.balance)} onChange={(id) => id && patch(d.key, { memberId: id })} />
                   {line.amount > 0 && d.memberId && <div className="mt-2"><DepositSplit memberId={d.memberId} balance={balanceOf(d.memberId)} amount={own(d) / 100} reason={d.overReason} onReason={(overReason) => patch(d.key, { overReason })} /></div>}
                 </div>
               ) : (
@@ -172,8 +187,8 @@ export function SplitsEditor({ type, splits, amount, ccs, cats, onChange }: { ty
         // Cost center and category get the full width (their names are long); percent and amount only matter with several lines.
         <div key={i} className="space-y-2 rounded-xl border border-line p-2">
           <div className="grid gap-2 sm:grid-cols-2">
-            <select aria-label="Kostenstelle" className={`${field} w-full min-w-0`} value={s.costCenterId} onChange={(e) => patch(i, { costCenterId: e.target.value })}>{ccs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-            <select aria-label={type === 'Kosten' ? 'Kostenart' : 'Ertragsart'} className={`${field} w-full min-w-0`} value={s.categoryId} onChange={(e) => patch(i, { categoryId: e.target.value })}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}{c.fixed ? ' (fix)' : ''}</option>)}</select>
+            <select aria-label="Kostenstelle" className={`${field} w-full min-w-0`} value={s.costCenterId} onChange={(e) => patch(i, { costCenterId: e.target.value })}>{!s.costCenterId && <option value="">Kostenstelle wählen</option>}{ccs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+            <select aria-label={type === 'Kosten' ? 'Kostenart' : 'Ertragsart'} className={`${field} w-full min-w-0`} value={s.categoryId} onChange={(e) => patch(i, { categoryId: e.target.value })}>{!s.categoryId && <option value="">{type === 'Kosten' ? 'Kostenart' : 'Ertragsart'} wählen</option>}{cats.map((c) => <option key={c.id} value={c.id}>{c.name}{c.fixed ? ' (fix)' : ''}</option>)}</select>
           </div>
           {splits.length > 1 && (
             <div className="flex items-center gap-2 text-sm">
@@ -185,7 +200,7 @@ export function SplitsEditor({ type, splits, amount, ccs, cats, onChange }: { ty
         </div>
       ))}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => onChange([...splits, { costCenterId: ccs[0].id, categoryId: splits[0].categoryId, percent: Math.max(0, 100 - sum) }])}><Plus size={14} /> Weitere Kostenstelle</Button>
+        <Button onClick={() => onChange([...splits, { costCenterId: '', categoryId: splits[0].categoryId, percent: Math.max(0, 100 - sum) }])}><Plus size={14} /> Weitere Kostenstelle</Button>
         <Button onClick={spreadAircraft}>Auf alle Flugzeuge verteilen</Button>
       </div>
     </div>

@@ -23,7 +23,7 @@ export interface MoneyDoc {
   /** The booking on the money account (bank, Kassa), when known. */ lineId?: string
   /** Balance before and after; unknown for documents made from older bookings. */ before?: number; after?: number
   /** Above the cap (Obergrenze Guthaben): confirmed by the treasurer with a reason. */ over?: { reason: string; by: string }
-  /** Payout: why, and the member's IBAN. */ reason?: string; iban?: string
+  /** Payout: why, how (bank or Kassa) and the member's IBAN when known. */ reason?: string; via?: 'bank' | 'kassa'; iban?: string
   by: string
 }
 export const DOC_TITLE: Record<MoneyDocKind, string> = { einzahlung: 'Einzahlungsbestätigung', quittung: 'Quittung', auszahlung: 'Auszahlungsbeleg' }
@@ -179,7 +179,7 @@ export function MoneyDocSheet({ doc }: { doc: MoneyDoc }) {
             {doc.before !== undefined && row('Stand vorher', eur(doc.before))}
             {doc.after !== undefined && row('Stand danach', eur(doc.after))}
             {doc.kind === 'auszahlung' && doc.iban && row('Überwiesen auf', doc.iban)}
-            {doc.kind === 'auszahlung' && !doc.iban && row('Weg', 'Bar aus der Kassa')}
+            {doc.kind === 'auszahlung' && !doc.iban && row('Weg', doc.via === 'bank' ? 'Überweisung' : 'Bar aus der Kassa')}
             {doc.reason && row('Grund', doc.reason)}
             {doc.over && row('Über der Obergrenze bestätigt', doc.over.reason)}
           </tbody>
@@ -200,32 +200,52 @@ export function PayoutPanel({ member, ledger, onDone }: { member: Member; ledger
   const { persona } = useApp()
   const { guarded } = useSession()
   const balance = ledger.balances[member.id] ?? 0
-  const [amount, setAmount] = useState(String(balance).replace('.', ','))
+  // Credit already promised by an open payout order is not paid out twice.
+  const free = Math.round((balance - ledger.pendingPayout(member.id)) * 100) / 100
+  const [amount, setAmount] = useState(String(free).replace('.', ','))
   const [via, setVia] = useState<'' | 'bank' | 'kassa'>('')
   const [iban, setIban] = useState(memberIban(member))
   const [reason, setReason] = useState('')
   const [sure, setSure] = useState(false)
   const value = Math.round((Number(amount.replace(',', '.')) || 0) * 100) / 100
-  const bank = ledger.accounts.find((a) => a.kind === 'bank' && !a.archived)
-  const ok = value > 0 && value <= balance && !!via && reason.trim() !== '' && sure && (via === 'kassa' || iban.trim() !== '') && (via === 'kassa' || !!bank)
+  const ok = value > 0 && value <= free && !!via && reason.trim() !== '' && sure && (via === 'kassa' || iban.trim() !== '')
   const by = members.find((m) => m.id === persona.memberId)?.name ?? ''
   const pay = () => guarded('billing.accounts.manage', () => {
-    const lineId = ledger.payout({ memberId: member.id, amount: value, accountId: via === 'kassa' ? CASH_ID : bank!.id, text: `Auszahlung Guthaben ${via === 'bank' ? 'per Überweisung' : 'bar'}` })
-    onDone(addMoneyDoc({ kind: 'auszahlung', memberId: member.id, amount: value, dm: dmOf(TODAY_ISO), lineId, before: balance, after: Math.round((balance - value) * 100) / 100, reason: reason.trim(), iban: via === 'bank' ? iban.trim() : undefined, by }))
+    // A transfer is only an order: the treasurer sends it in online banking, the bank line books it and makes the Auszahlungsbeleg.
+    if (via === 'bank') { ledger.orderPayout({ memberId: member.id, amount: value, iban: iban.trim(), reason: reason.trim(), by }); onDone(); return }
+    const lineId = ledger.payout({ memberId: member.id, amount: value, accountId: CASH_ID, text: 'Auszahlung Guthaben bar' })
+    onDone(addMoneyDoc({ kind: 'auszahlung', memberId: member.id, amount: value, dm: dmOf(TODAY_ISO), lineId, before: balance, after: Math.round((balance - value) * 100) / 100, reason: reason.trim(), via: 'kassa', by }))
   })
   return (
-    <ActionPanel title="Guthaben auszahlen" confirm={value > 0 ? `${eur(value)} auszahlen` : 'Auszahlen'} disabled={!ok} onCancel={() => onDone()} onConfirm={pay}>
+    <ActionPanel title="Guthaben auszahlen" confirm={via === 'bank' ? 'Zahlungsauftrag anlegen' : value > 0 ? `${eur(value)} auszahlen` : 'Auszahlen'} disabled={!ok} onCancel={() => onDone()} onConfirm={pay}>
       <div className="space-y-3 text-sm">
         <label className="block font-medium">Betrag (€)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={clsx(field, 'mt-1 w-full tabular-nums')} /></label>
-        {value > balance && <p className="text-xs text-bad">Höchstens das Guthaben von {eur(balance)}.</p>}
+        {value > free && <p className="text-xs text-bad">Höchstens {eur(free)}{free < balance && ` (${eur(balance - free)} sind schon angewiesen)`}.</p>}
         <Segmented<'' | 'bank' | 'kassa'> value={via} onChange={setVia} options={[{ value: 'bank', label: 'Überweisung' }, { value: 'kassa', label: 'Bar aus der Kassa' }]} />
         {via === 'bank' && <label className="block font-medium">IBAN des Mitglieds<input value={iban} onChange={(e) => setIban(e.target.value)} className={clsx(field, 'mt-1 w-full tabular-nums')} /></label>}
         {via === 'kassa' && <p className="text-xs text-muted">Kassa {eur(ledger.cash)} → <b className="text-ink">{eur(ledger.cash - value)}</b></p>}
         <label className="block font-medium">Grund<input value={reason} onChange={(e) => setReason(e.target.value)} className={clsx(field, 'mt-1 w-full')} /></label>
-        <div className="flex justify-between text-xs text-muted"><span>Stand {eur(balance)} → danach</span><b className="tabular-nums text-ink">{eur(balance - value)}</b></div>
+        <div className="flex justify-between text-xs text-muted"><span>{via === 'bank' ? 'Stand nach der Abbuchung' : `Stand ${eur(balance)} → danach`}</span><b className="tabular-nums text-ink">{eur(balance - value)}</b></div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> Auszahlung an {member.name} bestätigen</label>
       </div>
     </ActionPanel>
+  )
+}
+
+/** [Entwurf] Open payout orders of a member: what to send in online banking, until the bank statement brings the line. */
+export function PayoutOrders({ memberId, ledger }: { memberId: string; ledger: Ledger }) {
+  const open = ledger.payoutOrders.filter((o) => o.memberId === memberId && !o.lineId)
+  if (!open.length) return null
+  return (
+    <div className="space-y-2">
+      {open.map((o) => (
+        <div key={o.id} className="rounded-xl border border-warn/40 bg-warn-soft p-3 text-sm">
+          <div className="flex items-center justify-between gap-2"><span className="font-medium">Zahlungsauftrag {eur(o.amount)}</span><span className="text-xs text-muted">angelegt {dmOf(o.at)} · {o.by}</span></div>
+          <div className="mt-1 text-xs text-muted">IBAN <b className="text-ink tabular-nums">{o.iban}</b> · Verwendungszweck <b className="text-ink">{o.ref}</b></div>
+          <div className="mt-1 text-xs text-amber-900">Wartet auf die Abbuchung im Kontoauszug</div>
+        </div>
+      ))}
+    </div>
   )
 }
 

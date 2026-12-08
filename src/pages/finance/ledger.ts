@@ -52,6 +52,11 @@ export interface NoReceipt { reason: string; by: string; /** "dd.MM." */ at: str
 /** Where a booking of a Betriebskonto comes from: the account links to it, and the source links back. `lineId` is the booking on a money account (bank, Kassa). */
 export interface EntrySource { kind: 'flug' | 'sprungtag' | 'bank' | 'kassa' | 'auslage' | 'beitrag'; lineId?: string }
 export interface Entry { date: string; text: string; amount: number; reversed?: boolean; storno?: boolean; /** The invoice behind it (an Auslage): the account links to it. */ receiptId?: string; source?: EntrySource }
+/**
+ * [Entwurf] A payout of credit by bank transfer (Zahlungsauftrag): the treasurer sends it in online banking. Nothing is booked yet; the
+ * outgoing line of the bank statement is suggested for it and books the Betriebskonto. Until then the amount is reserved (no second payout).
+ */
+export interface PayoutOrder { id: string; memberId: string; amount: number; iban: string; reason: string; /** Verwendungszweck */ ref: string; by: string; /** ISO */ at: string; /** The bank line that carried it out. */ lineId?: string }
 /** [Entwurf] Limits of the Betriebskonten, set by the treasurer: `remindBelow` = Offene Posten from this balance down; `lowBelow` = the member is warned below this balance. */
 export interface AccountRules { remindBelow: number; lowBelow: number }
 /** A reminder sent to a member (Zahlungserinnerung). */
@@ -85,6 +90,27 @@ export interface ExpenseRequest {
 export interface ExpenseBooking { memberId: string; receipt: NewReceipt; splits: Split[]; text?: string; /** [Entwurf] The person who credits it also countersigns the Eigenbeleg. */ countersign?: boolean }
 export type { Released }
 
+/**
+ * [Entwurf] A posting that moves no money (Umlage): the share of a flight that a cost center bears instead of a Betriebskonto. The cost
+ * center gets the cost ("Flugkosten (Umlage)"), the aircraft the same amount as income ("Flugleistung (Umlage)"), so the club's result does
+ * not change but the Sparte carries its flights. Only in the Ergebnis and the evaluation of a cost center, never on a money account.
+ */
+export interface InternalPosting { id: string; /** ISO */ date: string; text: string; coding: Coding[]; source: { kind: 'flug'; flightId: string } }
+export const UMLAGE_COST = 'k-umlage'
+export const UMLAGE_INCOME = 'e-umlage'
+/** The Umlage of a charged flight: one coding pair per cost center part. Parts on Betriebskonten are charged there, not here. */
+export function flightUmlage(f: { id: string; date: string; aircraft: string; minutes: number; amount: number; split: { who: string; memberId?: string; costCenterId?: string; percent: number }[] }, costCenters: CostCenter[], iso: string): InternalPosting | null {
+  const plane = costCenters.find((c) => c.name === f.aircraft)
+  const coding = f.split.filter((s) => !s.memberId).flatMap((s): Coding[] => {
+    // Older flights know the cost center only by its label "Kostenstelle <name>".
+    const cc = costCenters.find((c) => (s.costCenterId ? c.id === s.costCenterId : `Kostenstelle ${c.name}` === s.who))
+    const share = Math.round(f.amount * s.percent) / 100
+    if (!cc || share <= 0) return []
+    return [{ costCenterId: cc.id, categoryId: UMLAGE_COST, amount: share }, ...(plane ? [{ costCenterId: plane.id, categoryId: UMLAGE_INCOME, amount: share }] : [])]
+  })
+  return coding.length ? { id: `ip-${f.id}`, date: iso, text: `Flug ${f.date} ${f.aircraft}, ${f.minutes} min`, coding, source: { kind: 'flug', flightId: f.id } } : null
+}
+
 /** The cost center coding of an amount: a booking on cost centers codes it by percent, other targets code nothing. */
 export function targetCoding(t: Target | undefined, amount: number, receiptId?: string): Coding[] {
   if (!t) return []
@@ -96,6 +122,9 @@ export function targetCoding(t: Target | undefined, amount: number, receiptId?: 
 export interface Ledger {
   lines: BankLine[]
   done: Record<string, Target>
+  /** [Entwurf] Postings without money (Umlage of flight costs): only in the Ergebnis and the evaluation of a cost center. */
+  internal: InternalPosting[]
+  postInternal: (p: InternalPosting) => void
   balances: Record<string, number>
   /** The cash box (Kassa), as a balance of the money account of the same name. */
   cash: number
@@ -157,6 +186,11 @@ export interface Ledger {
   cashDeposit: (memberId: string, amount: number, text?: string, date?: string) => string
   /** [Entwurf] Credit paid back to a member (Guthaben auszahlen): an outgoing line on the bank or the Kassa, booked on the Betriebskonto. Returns the id of the line. */
   payout: (p: { memberId: string; amount: number; accountId: string; text: string; date?: string }) => string
+  /** [Entwurf] Payout by transfer: an order, not a booking. The bank line books it later. */
+  payoutOrders: PayoutOrder[]
+  orderPayout: (o: Omit<PayoutOrder, 'id' | 'ref' | 'at' | 'lineId'>) => PayoutOrder
+  /** Open payout orders of a member (reserved credit). */
+  pendingPayout: (memberId: string) => number
   accountRules: AccountRules
   setAccountRules: (r: AccountRules) => void
   reminders: Record<string, Reminder>
@@ -217,7 +251,7 @@ const seedExpenses: ExpenseRequest[] = [
 ]
 
 /** Prototype state only. In the real app every one of these is a ledger posting. */
-export function useLedger(onPayment?: (e: PaymentEvent) => void): Ledger {
+export function useLedger(onPayment?: (e: PaymentEvent) => void, seedInternal: InternalPosting[] = []): Ledger {
   const [lines, setLines] = useState<BankLine[]>([...bankLines, ...historyLines, ...incomeLines, ...expenseLines])
   const [done, setDone] = useState<Record<string, Target>>({ ...historyDone, ...incomeDone, ...expenseDone })
   const [balances, setBalances] = useState<Record<string, number>>(() => Object.fromEntries(members.map((m) => [m.id, m.balance])))
@@ -244,6 +278,8 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void): Ledger {
   const [dayReports, setDayReports] = useState<DayReport[]>([])
   const [counts, setCounts] = useState<CashCount[]>(seedCounts)
   const [toast, setToast] = useState<string | null>(null)
+  const [internal, setInternal] = useState<InternalPosting[]>(seedInternal)
+  const [payoutOrders, setPayoutOrders] = useState<PayoutOrder[]>([])
 
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500) }
   const note = (lineId: string, by: string, text: string) => setLog((l) => ({ ...l, [lineId]: [{ at: TODAY, by, text }, ...(l[lineId] ?? [])] }))
@@ -289,7 +325,18 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void): Ledger {
       for (const c of credits) n[c.memberId] = (n[c.memberId] ?? 0) + c.amount
       return n
     })
-    for (const c of credits) addHistory(c.memberId, { date: dmOf(c.line.date), text: `Überweisung zugewiesen: ${c.line.text}`, amount: c.amount, source: { kind: 'bank', lineId: c.line.id } })
+    for (const c of credits) addHistory(c.memberId, { date: dmOf(c.line.date), text: `${c.amount < 0 ? 'Auszahlung per Überweisung' : 'Überweisung zugewiesen'}: ${c.line.text}`, amount: c.amount, source: { kind: 'bank', lineId: c.line.id } })
+    // An outgoing transfer to a member carries out an open payout order of the same amount.
+    const paid = credits.filter((c) => c.amount < 0)
+    if (paid.length) setPayoutOrders((os) => {
+      const left = [...paid]
+      return os.map((o) => {
+        const k = o.lineId ? -1 : left.findIndex((c) => c.memberId === o.memberId && Math.abs(c.amount + o.amount) < 0.005)
+        if (k < 0) return o
+        const [c] = left.splice(k, 1)
+        return { ...o, lineId: c.line.id }
+      })
+    })
     for (const p of work) {
       if (p.target.kind === 'zahlung') onPayment?.({ code: p.target.code, amount: p.amount, method: 'bank', date: dmOf(p.line.date), lineId: p.line.id, by: 'Finanzen' })
     }
@@ -368,6 +415,8 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void): Ledger {
       setCounts((cs) => [{ id: newId('cnt'), accountId, date, by, expected, counted, pieces, reason, lineId }, ...cs])
       say(diff === 0 ? `${accountName(accountId)} gezählt: ${eur(counted)}, stimmt mit den Buchungen überein` : `${accountName(accountId)} gezählt: Differenz ${eur(diff)} gebucht, bitte einer Kostenstelle zuordnen`)
     },
+    internal,
+    postInternal: (p) => setInternal((all) => [{ ...p, date: postingDate(p.date) }, ...all.filter((x) => x.id !== p.id)]),
     lines, done, balances, cash: balanceOf(CASH_ID), history, receipts, exempt, diffs, costCenters, categories, accounts, released, log, expenses, toast, label, kindOf, balanceOf, accountName, isLocked,
     codingOfLine: (l) => {
       // Bankspesen and a rounding paid on top go to their own cost center; the assignment codes the rest of the payment.
@@ -446,6 +495,15 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void): Ledger {
       say(`Guthaben ausgezahlt: ${eur(amount)} an ${who} (${accountName(accountId)})`)
       return lineId
     },
+    payoutOrders,
+    orderPayout: (o) => {
+      const who = members.find((m) => m.id === o.memberId)?.name ?? ''
+      const order: PayoutOrder = { ...o, id: newId('po'), ref: `Auszahlung Guthaben ${who}`, at: TODAY }
+      setPayoutOrders((os) => [order, ...os])
+      say(`Zahlungsauftrag angelegt: ${eur(o.amount)} an ${who}. Bitte im Online-Banking freigeben.`)
+      return order
+    },
+    pendingPayout: (memberId) => payoutOrders.filter((o) => o.memberId === memberId && !o.lineId).reduce((n, o) => n + o.amount, 0),
     cashDeposit: (memberId, amount, text, date = TODAY) => {
       const booking = text?.trim() || 'Einzahlung bar' // optional text, default as before
       const when = postingDate(date)
@@ -473,6 +531,8 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void): Ledger {
       } else if (src?.kind === 'bank' && src.lineId && done[src.lineId]?.kind === 'konto') {
         const lineId = src.lineId
         setDone((d) => { const { [lineId]: _gone, ...rest } = d; return rest })
+        // The payout order this line carried out is open again (its credit reserved), unlike orders done by other lines.
+        setPayoutOrders((os) => os.map((o) => (o.lineId === lineId && o.memberId === memberId ? { ...o, lineId: undefined } : o)))
         say(`Storno gebucht: ${eur(-e.amount)}, die Bankzeile ist wieder offen`)
       } else say(`Storno gebucht: ${eur(-e.amount)}`)
     },

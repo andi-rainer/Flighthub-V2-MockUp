@@ -62,12 +62,12 @@ function SplitEditor({ split, onSave, onCancel }: { split: Part[]; onSave: (s: P
     <div className="space-y-2 text-sm">
       {rows.map((r, i) => (
         <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2">
-          <select aria-label="Art" value={r.t} onChange={(e) => set(i, { t: e.target.value as EditRow['t'], who: '', memberId: undefined })} className={clsx(field, 'flex-1')}>
+          <select aria-label="Art" value={r.t} onChange={(e) => set(i, { t: e.target.value as EditRow['t'], who: '', memberId: undefined, costCenterId: undefined })} className={clsx(field, 'flex-1')}>
             <option value="">Wer?</option><option value="konto">Betriebskonto</option><option value="cc">Kostenstelle</option>
           </select>
           <div className="order-last min-w-0 basis-full empty:hidden">
             {r.t === 'konto' && <MemberPicker ariaLabel="Mitglied" placeholder="Mitglied wählen" value={r.memberId} allow={(m) => hasAccount(m.id)} onChange={(id) => set(i, { memberId: id || undefined, who: id ? `Betriebskonto ${members.find((m) => m.id === id)?.name ?? ''}` : '' })} />}
-            {r.t === 'cc' && <select aria-label="Kostenstelle" value={r.who} onChange={(e) => set(i, { who: e.target.value })} className={clsx(field, 'w-full')}><option value="">Bitte wählen</option>{ccs.map((c) => <option key={c.id} value={`Kostenstelle ${c.name}`}>{c.name}</option>)}</select>}
+            {r.t === 'cc' && <select aria-label="Kostenstelle" value={r.costCenterId ?? ''} onChange={(e) => { const c = ccs.find((x) => x.id === e.target.value); set(i, { costCenterId: c?.id, who: c ? `Kostenstelle ${c.name}` : '' }) }} className={clsx(field, 'w-full')}><option value="">Bitte wählen</option>{ccs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
           </div>
           <input aria-label="Prozent" inputMode="numeric" value={r.percent || ''} onChange={(e) => set(i, { percent: Number(e.target.value.replace(/\D/g, '')) })} className={clsx(field, 'w-16 text-right tabular-nums')} />
           <span className="text-muted">%</span>

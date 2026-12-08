@@ -7,7 +7,7 @@ import { SESSION_POLICY, STEP_UP_POLICY } from './policy'
 import VerifyDialog, { type Method } from './VerifyDialog'
 
 /**
- * The V1 session model. A TRUSTED device stays signed in until sign-out. An UNTRUSTED (public) device ends after 30 minutes without
+ * The session model. A TRUSTED device stays signed in until sign-out. An UNTRUSTED (public) device ends after 30 minutes without
  * activity or 3 hours in total, and permissions flagged "sensitive" need a fresh confirmation there (password or QR code), valid 15 minutes.
  */
 interface Session { userId: string; trusted: boolean; since: number; lastActive: number; elevatedUntil: number; via: 'Passwort' | 'QR-Code' }

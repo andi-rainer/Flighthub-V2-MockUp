@@ -56,9 +56,9 @@ function LineDrawer({ line, ledger, show, onClose }: { line: BankLine; ledger: L
   const cur = editable ? (splits ?? editable.splits) : undefined
   const type = line.amount < 0 ? 'Kosten' : 'Ertrag'
   const ccs = ledger.costCenters.filter((c) => !c.archived)
-  const cats = ledger.categories.filter((c) => !c.archived && c.type === type)
+  const cats = ledger.categories.filter((c) => !c.archived && !c.internal && c.type === type)
   const splitsChanged = !!cur && !!editable && JSON.stringify(cur) !== JSON.stringify(editable.splits)
-  const splitsValid = !cur || (cur.reduce((n, s) => n + s.percent, 0) === 100 && cur.every((s) => s.categoryId))
+  const splitsValid = !cur || (cur.reduce((n, s) => n + s.percent, 0) === 100 && cur.every((s) => s.costCenterId && s.categoryId))
   const changed = text.trim() !== (line.bookingText ?? '') || splitsChanged
   const save = () => { guarded('billing.bank.manage', () => ledger.editLine(line.id, { bookingText: text, splits: splitsChanged ? cur : undefined }, actor)); onClose() }
   const counter = counterOf(line, ledger)
@@ -147,7 +147,7 @@ function InvoiceDrawer({ receipt: r, ledger, show, onClose }: { receipt: Receipt
   const own = r.splits?.[0]
   const set = (p: Partial<Split>) => ledger.patchReceipt(r.id, { splits: [{ costCenterId: own?.costCenterId ?? '', categoryId: own?.categoryId ?? '', percent: 100, ...p }] })
   const ccs = ledger.costCenters.filter((c) => !c.archived)
-  const cats = ledger.categories.filter((c) => !c.archived && c.type === 'Kosten')
+  const cats = ledger.categories.filter((c) => !c.archived && !c.internal && c.type === 'Kosten')
   const name = (id: string) => ledger.costCenters.find((c) => c.id === id)?.name ?? '?'
   const catName = (id: string) => ledger.categories.find((c) => c.id === id)?.name ?? '?'
 

@@ -32,6 +32,15 @@ export function computeResults(ledger: Ledger, entries: LogEntry[], year: string
       acc.set(c.costCenterId, byCat)
     }
   }
+  // Umlage of flight costs: the cost center bears its share, the aircraft gets it as income. No money moved.
+  for (const p of ledger.internal) {
+    if (yearOfLine(p.date) !== year) continue
+    for (const c of p.coding) {
+      const byCat = acc.get(c.costCenterId) ?? new Map<string, number>()
+      byCat.set(c.categoryId, (byCat.get(c.categoryId) ?? 0) + c.amount)
+      acc.set(c.costCenterId, byCat)
+    }
+  }
   const rows: CcResult[] = ledger.costCenters.flatMap((cc) => {
     const byCat = acc.get(cc.id)
     if (!byCat && cc.archived) return []
@@ -47,8 +56,10 @@ export function computeResults(ledger: Ledger, entries: LogEntry[], year: string
     const hours = minutes / 60
     return { cc: r.cc, reg: r.cc.name, minutes, variable, fixed, cost: variable + fixed, coverPerHour: hours > 0 ? (variable + fixed) / hours : null, variablePerHour: hours > 0 ? variable / hours : null }
   })
-  const income = rows.reduce((n, r) => n + r.income, 0)
-  const cost = rows.reduce((n, r) => n + r.cost, 0)
+  // The Umlage is income of one cost center and cost of another: in the club's totals it cancels out and is left out.
+  const outside = (type: 'Kosten' | 'Ertrag') => rows.reduce((n, r) => n + r.parts.filter((p) => p.type === type && !cats.get(p.categoryId)?.internal).reduce((k, p) => k + p.amount, 0), 0)
+  const income = outside('Ertrag')
+  const cost = outside('Kosten')
   return { rows, aircraft, income, cost, result: income - cost, open }
 }
 

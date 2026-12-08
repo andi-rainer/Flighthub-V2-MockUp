@@ -1,4 +1,4 @@
-/** All session limits live here and nowhere else (V1: lib/session/policy.ts). Minutes. */
+/** All session limits live here and nowhere else. Minutes. */
 export const SESSION_POLICY = {
   /** Trusted devices stay signed in until the user signs out. */
   untrustedIdleMin: 30,

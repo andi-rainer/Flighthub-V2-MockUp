@@ -13,7 +13,7 @@ const area = 'w-full rounded-lg border border-line bg-surface p-2.5 text-sm outl
 
 /**
  * Issues a voucher by hand (counter sale, phone, bank transfer). The payment is booked in Finanzen right here: cash with its day, a transfer
- * that is already in the bank list, or still open (assigned later). A voucher from the earlier system keeps its own code and purchase date.
+ * that is already in the bank list, or still open (assigned later). An adopted voucher (sold outside FlightHub) keeps its own code and purchase date.
  */
 export default function NewVoucher({ onClose, onCreated }: { onClose: () => void; onCreated: (code: string) => void }) {
   const { catalog, vouchers, setVouchers } = useApp()
@@ -45,11 +45,11 @@ export default function NewVoucher({ onClose, onCreated }: { onClose: () => void
     const day = legacy ? bought : TODAY_ISO
     const v: Voucher = {
       code: finalCode, typeId, buyer, bought: day, validUntil: addMonths(day, type.validityMonths ?? 12), price: type.price,
-      // Not paid until Finanzen reports the money (see `onPayment` in the state); a voucher from the earlier system was paid there.
+      // Not paid until Finanzen reports the money (see `onPayment` in the state); an adopted voucher was paid outside FlightHub.
       pay: legacy ? 'legacy' : 'bank', paid: legacy, paidOn: legacy ? day : undefined, status: legacy ? 'active' : 'unpaid',
       legacy: legacy || undefined, message: message.trim() || undefined,
       log: [
-        newLog(TODAY_ISO, actor, legacy ? `Aus Altsystem übernommen, Code ${finalCode}` : `Ausgestellt, ${eur(type.price)}${pay.mode === 'open' ? ', Zahlung offen' : ''}`),
+        newLog(TODAY_ISO, actor, legacy ? `Übernommen, Code ${finalCode}` : `Ausgestellt, ${eur(type.price)}${pay.mode === 'open' ? ', Zahlung offen' : ''}`),
         ...(send && !legacy ? [newLog(TODAY_ISO, 'System', `Gutschein-PDF an ${email.trim()} gesendet`)] : []),
         ...(comment.trim() ? [newLog(TODAY_ISO, actor, comment.trim(), 'comment')] : []),
       ],
@@ -74,7 +74,7 @@ export default function NewVoucher({ onClose, onCreated }: { onClose: () => void
         <Field label="Kommentar (nur intern)"><textarea aria-label="Kommentar" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} className={area} /></Field>
         {!legacy && <div className="flex items-center justify-between rounded-lg border border-line px-3 py-2.5"><span className="font-medium">Gutschein-PDF per Mail senden</span><Switch checked={send} onChange={setSend} label="PDF senden" /></div>}
         <div className="space-y-3 rounded-lg border border-line p-3">
-          <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={legacy} onChange={(e) => setLegacy(e.target.checked)} />Gutschein aus Altsystem übernehmen</label>
+          <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={legacy} onChange={(e) => setLegacy(e.target.checked)} />Bereits verkauften Gutschein übernehmen</label>
           {legacy && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Code"><input aria-label="Alter Code" value={code} onChange={(e) => setCode(e.target.value)} className={input} />{codeTaken && <span className="mt-1 block text-xs text-bad">Diesen Code gibt es schon</span>}</Field>

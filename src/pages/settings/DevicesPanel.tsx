@@ -10,7 +10,7 @@ const others = [
   { id: 'd3', name: 'PC im Clubhaus', info: 'Edge · Windows · Flugplatz', icon: Laptop, trusted: false, last: '31.10.2026 19:05' },
 ]
 
-/** Active devices like V1: this device with its trust, every other signed-in device with a sign-out button. */
+/** Active devices: this device with its trust, every other signed-in device with a sign-out button. */
 export default function DevicesPanel() {
   const { session, untrustDevice, trustDevice, logout } = useSession()
   const [list, setList] = useState(others)

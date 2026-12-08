@@ -137,7 +137,7 @@ function Review({ request: x, ledger, onClose }: { request: ExpenseRequest; ledg
   const [text, setText] = useState(x.description)
   const [cap, setCap] = useState<Captured>(r ? captureOf(r) : { ...EMPTY_CAPTURE, file: own?.doc.file ?? '', supplier: own?.doc.payee ?? '', date: own?.doc.date ?? EMPTY_CAPTURE.date, total: String(own?.doc.amount ?? '').replace('.', ',') })
   const ccs = ledger.costCenters.filter((c) => !c.archived)
-  const cats = ledger.categories.filter((c) => !c.archived && c.type === 'Kosten')
+  const cats = ledger.categories.filter((c) => !c.archived && !c.internal && c.type === 'Kosten')
   const [cc, setCc] = useState(x.suggested?.costCenterId ?? '')
   const [cat, setCat] = useState(x.suggested?.categoryId ?? '')
   const [rejecting, setRejecting] = useState(false)

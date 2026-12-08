@@ -70,7 +70,10 @@ export const eur = (n: number) =>
 
 // ---- Cost centers, categories (both user-managed), receipts, bank lines ----
 export interface CostCenter { id: string; name: string; kind: 'Flugzeug' | 'Sparte' | 'Allgemein'; archived?: boolean }
-export interface Category { id: string; name: string; type: 'Kosten' | 'Ertrag'; fixed?: boolean; archived?: boolean }
+export interface Category {
+  id: string; name: string; type: 'Kosten' | 'Ertrag'; fixed?: boolean; archived?: boolean
+  /** [Entwurf] Only for postings that move no money (Umlage of flight costs): never offered when coding a booking. */ internal?: boolean
+}
 
 export const initialCostCenters: CostCenter[] = [
   { id: 'cc-oedza', name: 'OE-DZA', kind: 'Flugzeug' },
@@ -97,6 +100,8 @@ export const initialCategories: Category[] = [
   { id: 'e-charter', name: 'Charter', type: 'Ertrag' },
   { id: 'e-fees', name: 'Mitgliedsbeiträge', type: 'Ertrag' },
   { id: 'e-donation', name: 'Spenden', type: 'Ertrag' },
+  { id: 'k-umlage', name: 'Flugkosten (Umlage)', type: 'Kosten', fixed: false, internal: true },
+  { id: 'e-umlage', name: 'Flugleistung (Umlage)', type: 'Ertrag', internal: true },
 ]
 
 /** One part of a booking. A booking can be split across several cost centers (shared hangar, insurance for all aircraft, ...). */

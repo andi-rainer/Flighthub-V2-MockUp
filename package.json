@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "THROWAWAY click dummy for FlightHub V2. No backend, mock data only.",
+  "description": "THROWAWAY click dummy for FlightHub. No backend, mock data only.",
   "scripts": {
     "dev": "vite --port 5173",
     "build": "tsc --noEmit && vite build"
