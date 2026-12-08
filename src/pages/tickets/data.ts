@@ -48,7 +48,7 @@ export function saveCatalogItem(old: CatalogItem | undefined, next: CatalogItem,
 // ---------- Shared ----------
 export interface Person { first: string; last: string; email: string; phone?: string }
 export const fullName = (p: Pick<Person, 'first' | 'last'>) => `${p.first} ${p.last}`.trim()
-/** `legacy`: paid in the earlier system, there is no posting in Finanzen. */
+/** `legacy`: an adopted voucher, sold and paid outside FlightHub; there is no posting in Finanzen. */
 export type PayMethod = 'online' | 'bank' | 'cash' | 'legacy'
 export const PAY_NAME: Record<PayMethod, string> = { online: 'Online', bank: 'Überweisung', cash: 'Bar', legacy: 'Übernommen' }
 /**

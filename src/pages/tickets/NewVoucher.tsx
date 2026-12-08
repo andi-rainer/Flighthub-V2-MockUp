@@ -13,7 +13,7 @@ const area = 'w-full rounded-lg border border-line bg-surface p-2.5 text-sm outl
 
 /**
  * Issues a voucher by hand (counter sale, phone, bank transfer). The payment is booked in Finanzen right here: cash with its day, a transfer
- * that is already in the bank list, or still open (assigned later). A voucher from the earlier system keeps its own code and purchase date.
+ * that is already in the bank list, or still open (assigned later). An adopted voucher (sold outside FlightHub) keeps its own code and purchase date.
  */
 export default function NewVoucher({ onClose, onCreated }: { onClose: () => void; onCreated: (code: string) => void }) {
   const { catalog, vouchers, setVouchers } = useApp()
@@ -45,7 +45,7 @@ export default function NewVoucher({ onClose, onCreated }: { onClose: () => void
     const day = legacy ? bought : TODAY_ISO
     const v: Voucher = {
       code: finalCode, typeId, buyer, bought: day, validUntil: addMonths(day, type.validityMonths ?? 12), price: type.price,
-      // Not paid until Finanzen reports the money (see `onPayment` in the state); a voucher from the earlier system was paid there.
+      // Not paid until Finanzen reports the money (see `onPayment` in the state); an adopted voucher was paid outside FlightHub.
       pay: legacy ? 'legacy' : 'bank', paid: legacy, paidOn: legacy ? day : undefined, status: legacy ? 'active' : 'unpaid',
       legacy: legacy || undefined, message: message.trim() || undefined,
       log: [
