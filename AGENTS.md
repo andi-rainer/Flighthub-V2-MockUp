@@ -1,16 +1,16 @@
-# FlightHub Klickdummy
+# FlightHub: Spezifikation und Mock-up
 
-Klickdummy (nur UI/UX, keine echte Logik) für **FlightHub**, eine eigenständige Vereinsverwaltung für Flug- und Fallschirmclubs. Sprache der Oberfläche und der Dokumentation für den Prototypen: Deutsch. Für das Produkt: Deutsch/Englisch.
+Dieses Repository enthält die **Spezifikation** (`docs/`) von **FlightHub**, einer eigenständigen Vereinsverwaltung für Flug- und Fallschirmclubs, und ein **Mock-up** (`src/`), das die Abläufe zeigt (nur UI/UX, kein Backend). Dokumentation und Mock-up sind auf Deutsch; das Produkt ist Deutsch/Englisch.
 
-**Zuerst lesen:** [docs/README.md](docs/README.md) (Aufbau, Marken, Themen). Danach das Thema, an dem gearbeitet wird (`docs/themen/`), und [docs/arbeitsregeln.md](docs/arbeitsregeln.md).
+**Zuerst lesen:** [docs/README.md](docs/README.md), dann das Thema, an dem gearbeitet wird (`docs/themen/`), und [docs/arbeitsregeln.md](docs/arbeitsregeln.md).
 
 ## Die wichtigsten Regeln
 
-- **Nichts annehmen.** Beschlossen ist nur, was in einem Thema unter „Im Mock-up“ (ohne Marke) oder „Noch nicht im Mock-up“ steht. Ideen und Vorschläge sind erlaubt, müssen **klar markiert** sein und gehören im Thema unter „Offen“.
-- **Nur UI/UX und klare Abläufe**, keine echte Logik, kein Backend.
-- **Ein klarer Weg zum Ziel.** Ausnahmen sind diskret, brauchen Grund und Bestätigung und werden dokumentiert.
-- **Keine erklärenden Info-Texte** in der Oberfläche, die nur Regeln wiederholen; Regeln gehören in die Dokumentation.
-- **Pagination** bei langen Listen, **Rückweg** („Zurück zu …“, Reiter in der Adresse) von jeder Detailseite.
+- **Nichts annehmen.** Verbindlich ist der Abschnitt „Spezifikation“ eines Themas. Ideen und Fragen gehören unter „Offen“, mit Empfehlung.
+- **Funktion beschreiben, nicht den Wortlaut von Knöpfen.** So lang als nötig, so kurz wie möglich.
+- **Ein klarer Weg zum Ziel.** Ausnahmen sind diskret, brauchen Grund und Bestätigung und werden protokolliert.
+- **Keine erklärenden Info-Texte** in der Oberfläche, die nur Regeln wiederholen.
+- **Lange Listen** seitenweise oder nachladend, **Rückweg** in dieselbe Ansicht von jeder Detailseite.
 - FlightHub steht für sich: keine Verweise auf frühere Systeme in Doku, Oberfläche oder Code.
 
 ## Technik

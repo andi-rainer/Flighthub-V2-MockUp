@@ -1,49 +1,26 @@
 # Arbeitsregeln
 
-Zuerst Aufbau und Marken in [README.md](README.md) lesen.
+## Spezifikation
 
-## 1. Nicht annehmen
+- Beschrieben wird die Funktion, nicht der Wortlaut der Oberfläche. So lang als nötig, so kurz wie möglich.
+- Verbindlich ist der Abschnitt „Spezifikation“ eines Themas. Neue Ideen und Fragen stehen unter „Offen“, immer mit Empfehlung; nach der Entscheidung wandern sie in die Spezifikation.
+- Nichts annehmen: Im Zweifel fragen statt raten.
+- Jede Regel steht nur an einer Stelle; andere Themen verlinken sie.
+- Deutsch, ohne Füllwörter. Keine Namen von Personen, keine Datumsangaben, keine Verweise auf frühere Systeme.
 
-- Beschlossen ist nur, was in einem Thema unter „Im Mock-up“ (ohne Marke) oder „Noch nicht im Mock-up“ steht. Alles andere ist offen.
-- Ideen und Vorschläge sind erwünscht, müssen aber markiert sein (`[Vorschlag]`, `[Entwurf]`) und stehen im Thema unter „Offen“ bzw. als Entwurf unter „Im Mock-up“.
-- Im Zweifel fragen statt raten. Ein `[Entwurf]` im Dummy ist keine Vorgabe.
-- Wird etwas entschieden, wird das Thema geändert: Marke entfernen, aus „Offen“ verschieben.
+## Mock-up
 
-## 2. Der Dummy
-
-- Zeigt nur UI/UX und klare Abläufe, keine echte Logik, keine Datenhaltung.
-- Oberfläche des Dummys auf Deutsch; Formulare zusätzlich auf Englisch. Das Produkt ist Deutsch/Englisch.
-- Die Technik des Produkts ist nicht entschieden; der Dummy gibt sie nicht vor.
-
-## 3. Bedienungsgrundsätze
-
-- Ein klarer Weg zum Ziel. Eine Ausnahme ist diskret, verlangt einen Grund und eine Bestätigung und wird dokumentiert.
-- Keine Info-Texte in der Oberfläche, die Regeln wiederholen. Regeln stehen in diesen Dokumenten.
-- Pagination bei allen langen Listen, Listen schlank.
-- Rückweg: „Zurück zu …“ auf jeder Detailseite, Reiter in der Adresse, Zurücktaste führt in dieselbe Ansicht.
-- Formulare sind ein System: Inhalt und Gestaltung gemeinsam versioniert, eine benutzte Version ändert ihr Aussehen nie, neue Version vollständig in Deutsch und Englisch.
-- Sensible Aktionen brauchen auf öffentlichen Geräten eine Bestätigung (Step-up).
-- Jede Auswahl eines Mitglieds nutzt die eine Personen-Auswahl (`src/MemberPicker.tsx`), keine eigene Liste.
-- Neue Bedienmuster zuerst als Vorschlag zeigen.
-
-## 4. Git und Veröffentlichung
-
-- Repository `andi-rainer/Flighthub-V2-MockUp` ist öffentlich. Jeder Push auf `main` veröffentlicht die Seite.
-- Commits und Pushes nur auf Anweisung.
-- Keine echten Daten, Zugangsdaten, Schlüssel oder personenbezogenen Angaben committen; Beispieldaten sind erfunden.
-- Commit-Nachrichten kurz, auf Englisch.
-
-## 5. Arbeiten am Dummy
-
-- Start: `npm install`, `npm run dev` (Port 5173). `npm run build` muss durchlaufen. Technik und Seiten: [mockup.md](mockup.md).
-- Änderungen im Browser prüfen (Desktop, 1440×900) und das Ergebnis zeigen.
+- Zeigt nur UI, UX und Abläufe mit erfundenen Daten; keine echte Logik, kein Backend. Seine Technik gibt die des Produkts nicht vor.
+- Bedienregeln aus [Grundlagen](themen/01-grundlagen.md) einhalten. Neue Bedienmuster zuerst als Vorschlag zeigen.
+- Jede Auswahl eines Mitglieds nutzt `src/MemberPicker.tsx`.
+- Neues Recht im Katalog `src/permissions.ts` anlegen; Verhalten hängt am Recht, nie am Namen einer Funktion.
 - Formulartexte in `src/pages/members/data.ts`, feste Texte in `src/pages/members/i18n.ts`.
-- Neues Recht im Katalog `src/permissions.ts` anlegen; Menü und Seiten hängen an den Codes. Verhalten nicht am Namen einer Funktion festmachen (umbenennbar, löschbar), sondern am Code oder Recht.
-- Auslieferung unter einem Unterpfad: Bilder und Links relativ zu `import.meta.env.BASE_URL`, Routing per Hash (`#/…`).
-- Nach jeder fachlichen Änderung das passende Thema unter [themen/](themen/) anpassen.
+- Auslieferung unter einem Unterpfad: Bilder und Links relativ zu `import.meta.env.BASE_URL`, Routing per Hash.
+- `npm run build` muss durchlaufen; Änderungen im Browser prüfen (Desktop 1440×900).
+- Nach jeder fachlichen Änderung das Thema anpassen, auch „Stand Mock-up“.
 
-## 6. Stil der Dokumente
+## Git und Veröffentlichung
 
-- Deutsch, kurz, ohne Füllwörter. Keine Namen von Personen, keine Datumsangaben.
-- Begriffe so schreiben, wie sie in der Oberfläche stehen.
-- Das Produkt heißt FlightHub und steht für sich; keine Vergleiche mit früheren Systemen.
+- Das Repository ist öffentlich; jeder Push auf `main` veröffentlicht die Seite.
+- Commits und Pushes nur auf Anweisung, Commit-Nachrichten kurz und auf Englisch.
+- Keine echten Daten, Zugangsdaten oder Schlüssel committen.

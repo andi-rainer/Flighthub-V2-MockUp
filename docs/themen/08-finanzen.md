@@ -1,136 +1,170 @@
 # 08 · Finanzen
 
-**Finanzen ist das einzige, eigenständige Finanztool des Vereins** (kein zweites Buchhaltungsprogramm) und muss grundlegende ERP-Anforderungen erfüllen. Im Vordergrund: Bankbuchungen und Belege; die Betriebskonten der Mitglieder treten stark hervor.
+**Das einzige Finanzprogramm des Vereins.** Es erfüllt die Grundanforderungen an ein ERP: Ein- und Ausgangsrechnungen, offene Posten, Zahlungsverkehr, Mahnwesen, Kostenrechnung, Abschluss und Export. Bedient wird es von einem ehrenamtlichen Kassier ohne Buchhaltungskenntnisse.
 
-## Pflichtanforderungen auf einen Blick
+## Spezifikation
 
-| Anforderung | Stand im Mock-up |
-|---|---|
-| Rechnung **Einkauf** anlegen mit Datei oder Scan | ✔ „Beleg erstellen“ mit Datei, Foto oder Handy-Scan, Daten gelesen |
-| Rechnung **Verkauf** anlegen | teilweise: nur „Ausgangsbeleg erfassen“ an einer eingegangenen Zahlung; Ausgangsrechnungen schreiben fehlt |
-| Rechnung und Buchung verknüpfen | ✔ in beide Richtungen |
-| Eine Buchung mit zwei oder mehr Rechnungen | ✔ exakte Deckung, Sammellastschrift, Differenzposten |
-| Bar-Auslagen, Gutschrift aufs Betriebskonto, Auszahlung bar oder per Überweisung | ✔ Auslagen mit Prüfung; Auszahlung bar sofort, per Überweisung als Zahlungsauftrag `[Entwurf]` |
-| Kostenstelle als Auswertung über einen Zeitraum | ✔ Ergebnis je Jahr; ✔ `[Entwurf]` beliebiger Zeitraum über die Buchungsliste mit Kostenstellen-Filter; Ergebnis je Zeitraum fehlt |
-| Verrechnung von Flugkosten (Piloten) und Sprüngen | ✔ Flüge im Bordbuch, Sprünge am Manifest; Erträge daraus fehlen im Ergebnis |
-| Monatsabschluss der Betriebskonten, Mail mit Kontostand | teilweise: Monatsrechnung und Kontoauszug gezeigt, nicht an die Monatsfreigabe gekoppelt |
-| Mahnung bei Nicht-Einzahlung | teilweise: Zahlungserinnerung von Hand ab einer Grenze; Mahnstufen fehlen |
-| SEPA-Lastschrift | nicht gebaut, offen |
+### Grundsätze
 
-## Im Mock-up
+- **Doppelte Buchführung im Hintergrund, einfache Vorgänge im Vordergrund.** Der Kassier sieht Zahlung, Rechnung, Auslage; das System bildet Soll und Haben. Der Kontenplan kommt vorbefüllt aus dem Länderprofil und hängt an den Kostenarten.
+- **Jeder Geschäftsfall hat eine fortlaufende Buchungsnummer,** Datum, Betrag, Beleg, Person und Zeitpunkt der Erfassung.
+- **Offener Monat:** Zuordnung, Text und Belege sind änderbar, jede Änderung steht im Verlauf. **Freigegebener Monat:** Korrektur nur durch Storno und neue Buchung.
+- **Keine Buchung ohne Beleg:** Die Belege einer Buchung decken ihren Betrag genau. Kommt ein Beleg später, bleibt die Buchung offen und der Monat lässt sich nicht freigeben.
+- **Vorschläge kommen vom System, gebucht wird durch einen Menschen.** Ausnahme: Buchungen, die aus einem bereits bestätigten Vorgang folgen (Verkauf, Check-out, Stripe).
 
-**Geldkonten und Buchungen**
-- **Finanzen > Buchungen** zeigt alle Buchungen aller Geldkonten. Darüber eine **Konten-Leiste:** „Alle Konten“ (Summe), je Konto Name, Art, Stand und „n zu bearbeiten“; Klick filtert auf das Konto. Konten anlegen, umbenennen, archivieren (nur bei Stand 0). Die Kassa ist ein Konto wie jedes andere. **Betriebskonten der Mitglieder sind davon getrennt** (keine Vereinsgelder).
-- **Umbuchung** zwischen eigenen Konten: zwei Buchungen, sofort gebucht, **kein Beleg nötig**. `[Entwurf]` Eine Bankzeile, die eine Umbuchung ist (Bankomat in die Kassa, Sparbuch), wird über Zuordnen > „Eigenes Konto“ mit der Gegenbuchung verknüpft (gleicher Betrag, ±7 Tage) oder legt sie an.
-- **Eine Buchung ist ein Fakt** und braucht keine Bestätigung; sie lässt sich korrigieren, solange ihr Monat nicht freigegeben ist. Sie braucht ihre **Verbindungen**: eine **Zuordnung** (Kostenstelle, Betriebskonto, Gutschein/Ticket, Umbuchung …) und **Belege, die den Betrag decken**.
-- **Zeile:** Datum, Text mit Konto, Rechnung(en) als Chips, Kostenstelle · Kostenart, Betrag, Status. **Schmaler Rand links:** amber, solange etwas fehlt (der Status nennt es: „Fehlt: Zuordnung · Rechnung“, „Rechnung über € …“, „zweite Unterschrift“), grün mit „Fertig“, grau mit Schloss im freigegebenen Monat. Kein Knopf in der Zeile; Klick öffnet die Buchung, eine nicht zugeordnete direkt das Zuordnen.
-- **„Zu bearbeiten“** ist die Standardansicht, solange etwas fehlt, sonst „Alle“. Filter: Konto, Kostenstelle, Kostenart, Datum, Betrag, Freitext (auch Lieferant und Rechnungsnummer), Belegstatus. Unten Anzahl und Summen. `[Entwurf]` Mit Kostenstellen- oder Kostenarten-Filter heißen die Summen Erträge, Kosten, Ergebnis und zählen nur den Anteil der Auswahl (60/40 geteilte Versicherung mit 60 %), samt Auslagen und Umlage aus Flügen; so ergibt „Was hat X im Zeitraum gekostet?“ dieselbe Zahl wie das Ergebnis.
-- **Zuordnen** (Seitenleiste): ein Ziel für den ganzen Betrag oder **„Betrag aufteilen“** in Teile mit Betrag und eigenem Ziel (Betriebskonto, Kostenstellen mit Prozenten, Gutschein/Ticket); die Teile müssen die Zeile genau ausgleichen („Noch zu verteilen“ / „Alles verteilt“). Gutschein- oder Ticket-Teile übernehmen deren Betrag und markieren sie bezahlt. **„Nach Belegen aufteilen“** legt je Beleg einen Teil an. `[Entwurf]` Ohne Vorschlag ist nichts vorgewählt; hat die Rechnung schon eine Kostenstelle, wird sie übernommen.
-- **Vorschläge** gesammelt übernehmen („n Vorschläge übernehmen“: Liste mit Kontrollkästchen und „Ändern“ je Zeile; zugeordnet werden nur angehakte). `[Entwurf]` **Regeln** („Bank-Text oder IBAN enthält X, Richtung“ → Kostenstelle, eigenes Konto oder Betriebskonto, optional Lieferant): schlagen nur vor, buchen nie selbst; Trefferzahl, Schalter, „Regel aus dieser Buchung erstellen“.
-- **Gebuchtes ändern** solange der Monat offen ist: Kostenstelle, Kostenart, Buchungstext (der Bank-Text bleibt) und Rechnungen; jede Änderung mit Person und Tag im Verlauf (`billing.bank.manage`). Zahlungen auf Betriebskonten, Gutscheine und Tickets werden über Storno korrigiert.
-- „Buchung erfassen“ von Hand (Kassa, Sparbuch, Zinsen). `[Entwurf]` Splitbutton mit Umbuchung und **Kontoauszug importieren** (Vorschau „neu / schon vorhanden“); Zeit des letzten Bankabgleichs mit „Jetzt abgleichen“.
+### Konten
 
-**Belege und Rechnungen**
-- **Belegprinzip: Die Belege einer Buchung decken ihren Betrag exakt**, keine Über- oder Unterdeckung. Eine Buchung kann mehrere Rechnungen begleichen; eine Gutschrift zählt negativ. Was als Beleg zählt:
-  - *Ausgang:* Lieferantenrechnung(en) und Gutschriften; ohne Fremdbeleg ein **Eigenbeleg mit zwei Unterschriften**. Bei Auszahlung von einem Betriebskonto der Auszahlungsbeleg.
-  - *Eingang:* der **eigene Ausgangsbeleg**, und der kommt mit der Zuordnung: der verkaufte Gutschein oder das Ticket, die Einzahlungsbestätigung eines Betriebskontos. Sonst ein hochgeladener Ausgangsbeleg (Ausgangsrechnung, Beitragsvorschreibung, Auszahlungsbericht des Shops).
-  - *Bankzinsen, Bankspesen, Spenden:* „Kontoauszug genügt“, ohne Eigenbeleg.
-  - *Umbuchung:* die Gegenbuchung.
-  - **Differenzposten**, wenn Zahlung und Belege begründet abweichen: **Skonto**, **Bankspesen** (eigene Kostenstelle und Kostenart, Standard „Verein allgemein · Bankspesen“), **Rundung** (`[Entwurf]` bis 1 €). Je Posten Art, Begründung, Person und Tag.
-- **Belege werden nur als Ganzes geändert:** „Belege zuordnen“ / „Belege ändern“ öffnet eine Mehrfachauswahl mit „Noch offen / Zu viel / Betrag gedeckt“; gespeichert wird nur bei exakter Summe (oder alle lösen, mit Bestätigung). Ein neuer Beleg wird in derselben Auswahl erfasst. Jede Änderung im Verlauf der Buchung.
-- **Sammellastschrift:** 2.000 € für zwei Rechnungen zu je 1.000 € an einer Zeile; „Belege 1.000 € von 2.000 €“, solange es nicht passt.
-- **Ein Beleg hat immer Datei und Daten** (Lieferant, Belegnummer, Datum, Betrag), unabhängig von der Datei durchsuchbar. Daher **„Beleg erstellen“**: Datei wählen, fotografieren oder per Handy scannen, Daten prüfen (das Sprachmodell liest sie vor). `[Entwurf]` Pflichtwahl „Wie wird bezahlt?“ (Abbuchung folgt, bar aus der Kassa, privat ausgelegt als Auslage); Warnung bei möglichem Duplikat.
-- **Buchung ohne Beleg ist eine Ausnahme, nie still:** Grund wählen, danach folgt direkt der **Eigenbeleg** (EB-JJJJ-NNN: Grund, Empfänger, Zweck) mit der ersten Unterschrift. Die zweite gibt Kassier oder Obmann in der App (`billing.receipts.countersign`), nie der Erstunterzeichner. Nur „Beleg kommt später“ speichert eine Erinnerung; die Buchung bleibt offen. Durch Eigenbeleg gedeckte Buchungen bleiben für den Rechnungsprüfer als eigene Gruppe sichtbar.
-- **Finanzen > Rechnungen** (eigene Ansicht, weil Rechnungen vor der Abbuchung kommen): Datum, Lieferant · Nr., Kostenstelle · Kostenart, Betrag, Buchung oder „Abbuchung offen“, Datei. Kostenstelle schon an der Rechnung vermerkbar. Filter, Schnellfilter, **Auswertung nach Kostenstelle und Jahr** (Klick führt zu den Rechnungen dahinter), **CSV-Export**. Von jeder Buchung zur Rechnung und zurück. Eigene Ausgangsbelege stehen bei ihrer Buchung, nicht in dieser Liste.
-- `[Entwurf]` Rechnungsstatus (Bezahlt, Abbuchung offen, Überfällig, Gutschrift); Ansichten Lieferanten (IBAN, Rechnungs-Mail, übliche Kostenstelle, wiederkehrend mit „Rechnung fehlt“), **Belegeingang** (Vereinsadresse für Rechnungen per Mail, Upload, Handy-Scan; „Daten prüfen“ macht daraus eine Rechnung) und „Ohne Beleg“ mit CSV.
+| Kontoart | Beispiele | Bedeutung |
+|---|---|---|
+| **Geldkonten** | Bank, Kassa, Sparbuch, Stripe, Kartenterminal | Geld des Vereins |
+| **Betriebskonten** | eines je Mitglied | Guthaben ist Schuld des Vereins, Minus ist Forderung |
+| **Kunden und Lieferanten** | Charterkunden, Vereine, Werkstätten | offene Posten |
+| **Verbindlichkeiten aus Verkauf** | Gutscheine, Tickets, Sprungkarten | noch zu erbringende Leistung (siehe [Tickets](07-tickets-shop.md)) |
 
-**Auslagen**
-- Mitglieder reichen Bar-Auslagen **ganz leicht selbst ein** (Übersicht und Mein Konto, „Auslage einreichen“): was war es (Treibstoff oder anderes), Beleg scannen oder hochladen (wird gelesen), kurze Beschreibung, bei Treibstoff das Flugzeug. Privat vorgestreckter Treibstoff aus Bordbuch oder AFP wird ebenso zur Auslage.
-- **Jede Auslage braucht die Prüfung des Kassiers.** Erst dann wird sie **auf Kostenstelle und Kostenart gebucht, als hätte der Verein selbst bezahlt**, und dem **Betriebskonto gutgeschrieben** (mit Link zum Beleg); vorher ändert sich der Kontostand nicht.
-- Eigener Reiter **Finanzen > Auslagen:** „Zur Prüfung“, „Gebucht“, „Abgelehnt“. Prüfen: Zahlen korrigieren, Mitglied ändern („statt …“), Buchungstext ändern, Kostenstelle und Kostenart wählen (bei Treibstoff vorgeschlagen), **Gutschreiben** oder **Ablehnen mit Grund**. Die Rechnung steht unter Rechnungen wie jede andere.
-- Das Mitglied sieht den Stand unter „Meine Auslagen“.
-- Der Kassier erfasst eine Auslage auch direkt (Auslagen, Betriebskonto, an einer Rechnung „Privat bezahlt (Auslage)“); gebucht wird sofort.
+- Die Kassa ist ein Konto wie jedes andere; mehrere Kassen sind möglich. Konten werden archiviert, nicht gelöscht, und nur mit Stand 0.
+- **Umbuchung** zwischen eigenen Geldkonten braucht keinen Beleg. Beide Seiten gehören zusammen, auch wenn die Bankzeile später kommt.
+- **Stripe und Kartenterminal** sind Zwischenkonten: Jede Kundenzahlung bucht den vollen Betrag. Die Auszahlung auf die Bank wird mit dem Auszahlungsbericht abgeglichen; die Gebühr ist Aufwand.
 
-**Betriebskonten der Mitglieder**
-- Betriebskonto je Mitgliedschaftsart wählbar (siehe [Mitglieder](03-mitglieder.md)). Mein Konto zeigt Mitgliedern nur den eigenen Stand; alle sieht nur, wer das Recht hat (z. B. Kassier).
-- **Einzahlung:** Bargeld bucht der Kassier bei der Übergabe (Datum wählbar), eine Überweisung wird in Finanzen einem Betriebskonto zugewiesen. **Keine Einzahlungsmeldung durch Mitglieder**; Mein Konto zeigt IBAN und Verwendungszweck. In der Akte ist „Bar einzahlen“ dezent; eine Überweisung wird dort nur bei einer Vermutung (gleicher Name) zugewiesen.
-- **Mehr einzahlen als das Minus ist der Normalfall** (Vorauszahlung). Eine Einzahlung ist keine Einnahme, sondern ein Guthaben des Mitglieds (Verbindlichkeit); Einnahme wird erst die Belastung. `[Entwurf]` Aufteilung „Ausgleich Minus“ und „Guthaben“ vor dem Buchen; Einzahlungsbestätigung (EZ-…) bzw. Quittung (QU-…); Obergrenze Guthaben (Standard 2.000 €, je Mitglied abweichend), darüber nur mit Grund.
-- `[Entwurf]` **Guthaben auszahlen** (Grund, Bestätigung): **bar** bucht sofort die Kassa mit Auszahlungsbeleg (AB-…); **per Überweisung** entsteht nur ein **Zahlungsauftrag** (IBAN, Betrag, Verwendungszweck; im Konto gelb „Wartet auf die Abbuchung im Kontoauszug“, unter „Außerdem offen“ gezählt, Betrag reserviert). Die Abbuchung im Kontoauszug wird dem Auftrag vorgeschlagen und bucht dann das Betriebskonto samt Auszahlungsbeleg.
-- **Jede Einnahme braucht eine Rechnung:** `[Entwurf]` **Monatsrechnung** MR-JJJJ-MM-NNNN je Betriebskonto (Leistungen, Zahlungen, Gutschriften, Stand; Entwurf, Zur Freigabe, Versendet); jede Belastung verlinkt sie. „Rechnung bis heute anfordern“ in Mein Konto erzeugt eine Zwischenrechnung (ZR-…). **Kontoauszug** als PDF; Mein Konto zeigt ihn erst nach Freigabe.
-- Belege des Betriebskontos (Quittung, Einzahlungsbestätigung, Auszahlungsbeleg, Monatsrechnung) tragen weder Namen noch Unterschrift des Kassiers.
-- `[Entwurf]` **Offene Posten** ab einer einstellbaren Grenze, **Zahlungserinnerung** mit Vorschau (Status „erinnert am“), Warnung an das Mitglied unter einer Grenze; jede Buchung im Konto verlinkt ihre Quelle; Storno einer Bar-Einzahlung bucht die Kassa gegen (Grund Pflicht). Filter: Saldo ungleich 0, im Minus, nur aktive, braucht Aufmerksamkeit.
-- **Mitgliedsbeitrag:** „Zahlung erfassen“ bar (Kassa) oder per Bankzeile, gebucht als Ertrag.
+### Bank
 
-**Flüge und Sprünge verrechnen**
-- **Flüge verrechnen gehört ins Bordbuch** (Prüfung von Zeiten, Pilot, Aufteilung). Status „zu verrechnen“ und „verrechnet“; wer `billing.flights.charge` hat, wählt ein Flugzeug oder „Alle Flugzeuge“, hakt Flüge an und gibt sie in einer **Liste zur Prüfung** frei, oder verrechnet einen einzelnen Flug. Im Flug: Minuten × Preis der Betriebsart, **wer wie viel zahlt** (Betriebskonto oder Kostenstelle, Prozent, Summe 100), änderbar, erst nach dem Speichern verrechenbar. Je Betriebskonto „Stand → neuer Stand“. **Nichts wird automatisch gebucht**; Piloten sehen nur den Status.
-- `[Entwurf]` **Umlage:** Kostenstellen-Teile werden ohne Geld gebucht: „Flugkosten (Umlage)“ als Kosten auf der gewählten Kostenstelle (z. B. Sportspringen), derselbe Betrag als „Flugleistung (Umlage)“ Ertrag auf dem Flugzeug. Die Sparte trägt ihre Flüge, das Flugzeug behält seine vollen Kosten, die Gesamtsumme ändert sich nicht. Die Umlage-Arten werden beim Zuordnen nicht angeboten.
-- **Sprünge** werden am Manifest abgerechnet (Check-out und Tagesabschluss, siehe [Manifest](06-manifest.md)).
+- **Kontoumsätze kommen automatisch** über eine Bankschnittstelle (Anbieter für Kontoinformationen), mindestens täglich und auf Wunsch sofort. Läuft die Freigabe der Bank ab, entsteht rechtzeitig eine Aufgabe zum Erneuern.
+- Ersatzweg ist der Import einer Datei (CAMT.053, CSV). Doppelte Umsätze werden erkannt.
+- **Arbeitsliste „zu bearbeiten“:** jede Bankzeile, der etwas fehlt (Zuordnung, Beleg, zweite Unterschrift), mit dem nächsten Schritt.
+- **Zuordnen** zu: offener Rechnung, Betriebskonto, Beitrag, Ticket oder Gutschein, eigenem Konto, Kostenstelle. Ein Betrag lässt sich **aufteilen**; die Summe muss stimmen.
+- **Vorschläge** aus Betrag, Referenz, IBAN, Name, offenen Posten, gespeicherten Regeln und früheren Zuordnungen, jeweils mit Begründung; einzeln oder gesammelt bestätigen. Ein Sprachmodell darf vorschlagen, nie buchen.
+- Regeln („Text oder IBAN enthält …“) gelten je Konto oder für alle und entstehen auch direkt aus einer Buchung.
 
-**Kostenstellen, Kostenarten, Ergebnis**
-- **Kostenstellen** in Gruppen: Flugzeuge (aus den Flugzeugen, hier nicht änderbar), Sparten, Allgemein. **Kostenarten** getrennt nach Kosten und Erträgen; bei Kosten **„je Flugstunde“** (Treibstoff, Wartung) oder **„pro Jahr“** (Versicherung, Hangar). Jede Zeile zeigt, wie oft sie gebucht ist. **Archivieren / Wiederherstellen** statt Löschen. Neu anlegen verlangt die Wahl von Gruppe bzw. Art, ohne Vorauswahl.
-- **Ergebnis** (ein Jahr aus den Buchungen): Erträge, Kosten, Ergebnis, Ø Treibstoffpreis. **Flugzeuge:** Flugstunden laut Bordbuch, Kosten, variable Kosten je Stunde, Fixkosten, **kostendeckender Satz je Stunde** gegen die Preise der Betriebsarten (Warnung, wenn der niedrigste nicht deckt). **Sparten und Allgemein:** je Kostenstelle Erträge, Kosten, Ergebnis, aufklappbar nach Kostenart. Nicht zugeordnete Buchungen werden mit Link gemeldet. Nichts ist fest verdrahtet.
-- `[Entwurf]` Plan je Kostenstelle und Jahr (Budget) mit Balken, Vorjahr; Hinweis auf verrechnete Flüge ohne Kostenstelle; Kostenstellen zusammenführen.
+### Belege
 
-**Zeiträume und Abschluss**
-- **Monatsfreigabe:** Solange ein Monat offen ist, sind seine Buchungen änderbar. Die **finale Freigabe** (`billing.periods.release`, sensibel) sperrt Buchungen und Rechnungen. Voraussetzung: jede Buchung zugeordnet und mit Rechnung oder unterschriebenem Eigenbeleg gedeckt; „Kein Beleg“ allein genügt nicht. Aufheben mit demselben Recht, mit Person vermerkt. Neue Buchungen mit Datum in einem freigegebenen Monat landen im ersten offenen.
-- `[Entwurf]` **Freigabe als Checkliste:** Monat zu Ende, alles zugeordnet, Rechnung oder Ausnahme, Auslagen entschieden, Flüge verrechnet, Kontenabgleich je Geldkonto (Soll gegen Ist). Jeder offene Punkt verlinkt die Liste. Eine Differenz wird gebucht, nie weggeklickt.
-- `[Entwurf]` **Kassa zählen:** Soll gegen Ist nach Scheinen und Münzen; eine Differenz braucht einen Grund und wird eine markierte Buchung; das Zählprotokoll bleibt.
-- `[Entwurf]` **Jahresabschluss** (Einnahmen-Ausgaben-Rechnung, Vermögensübersicht, Frist, Drucken, CSV); **Prüfung für den Rechnungsprüfer** (Funktion „Rechnungsprüfer“, `billing.periods.audit`: Ohne Beleg, Änderungen, Freigaben, „Als geprüft bestätigen“); **Export für den Steuerberater** (CSV oder DATEV-ähnlich, ZIP mit Rechnungen, nicht freigegebene Monate als „vorläufig“).
+- **Beleg erfassen** durch Datei, Foto, Scan mit dem Handy oder Mail an die Belegadresse des Vereins. Ein Sprachmodell liest Lieferant, Nummer, Datum, Fälligkeit, Betrag, Steuer und IBAN vor; die Person bestätigt. E-Rechnungen (XRechnung, ZUGFeRD) werden ohne Lesen übernommen. Mögliche Doppelte werden gemeldet.
+- **Verknüpfen in beide Richtungen:** eine Buchung mit mehreren Rechnungen (Sammellastschrift), eine Rechnung mit mehreren Zahlungen (Teilzahlung). Gutschriften zählen negativ.
+- **Differenzposten** für begründete Abweichungen: Skonto, Bankspesen, Rundung (bis 1 €, einstellbar).
+- **Was als Beleg gilt:** Ausgang: Rechnung des Lieferanten. Eingang: eigene Rechnung, Vorschreibung oder Einzahlungsbestätigung. Bankzinsen, Bankspesen und Spenden: der Kontoauszug. Umbuchung: die Gegenbuchung.
+- **Eigenbeleg**, wenn kein Beleg zu bekommen ist: Grund, Empfänger, Zweck, Betrag, Unterschrift des Erfassers und Gegenzeichnung durch eine zweite berechtigte Person. Er bleibt für die Rechnungsprüfer als eigene Gruppe sichtbar.
+- Belege sind durchsuchbar und werden über die gesetzliche Frist aufbewahrt (Standard 7 Jahre AT, 10 Jahre DE, einstellbar).
 
-**Übersicht des Kassiers** `[Entwurf]`
-- Aufgaben mit Zahl und Link an die richtige Stelle (Buchungen zuordnen, Auslagen prüfen, Rechnungen ohne Abbuchung, Mitglieder im Minus, Kassa zählen, Monat freigeben, Kontoauszüge, Flüge verrechnen, Tagesabschlüsse prüfen); erledigte unten. Unter der Buchungsliste „Außerdem offen“ mit gezählten Links (auch Zahlungsaufträge).
+### Eingangsrechnungen
 
-## Noch nicht im Mock-up
+- Status: erfasst → zur Zahlung → bezahlt; daneben teilweise bezahlt, überfällig, strittig, Gutschrift. Erfassbar vor der Zahlung, mit Kostenstelle und Fälligkeit.
+- **Lieferanten** mit IBAN, üblicher Kostenstelle und Kostenart. **Wiederkehrende Rechnungen** je Vertrag (z. B. Versicherung je Flugzeug) mit Intervall; fehlt eine, entsteht ein Hinweis.
+- **Sammelrechnungen** von Flugplätzen (Lande- und Anfluggebühren) und Treibstofflieferanten werden gegen die Bordbuch-Einträge geprüft. Abweichungen werden je Zeile gezeigt; die Kosten gehen auf Flugzeug und Betriebsart der Flüge.
 
-- **Ein KI-Agent** erarbeitet Zuordnungen vor, der Mensch bestätigt nur.
-- **Lande- und Anfluggebühren:** Flugplätze schicken Monats- oder Sammelrechnungen; ein Sprachmodell prüft sie und Tank-Lieferscheine gegen die Bordbuch-Einträge.
-- **Monatsrechnung zum Monatsende** als Standard, gekoppelt an den Monatsabschluss (im Mock-up fest für einen Monat, versendbar, obwohl Flüge unverrechnet sind).
-- Bankanbindung, echte Zahlungen, Mailversand.
-- `[Richtung]` Unveränderliches Hauptbuch, Korrektur nur per Storno (ein Umkehr-Mechanismus); zwei Sichten (Geldfluss mit Einnahmen-Ausgaben-Rechnung, Ergebnis je Kostenstelle und Flugzeug); Jahresabschluss-Export und Rolle „Rechnungsprüfer“; Buchungsnummer je Buchung; Bank zuerst per Kontoauszugsdatei; lernende Zuordnungsregeln; einmaliger Import der Kontostände beim Umstieg.
+### Ausgangsrechnungen
 
-## Offen
+- Rechnungen an Kunden, Gäste und Mitglieder: aus einem Vorgang (Ticket, Beitrag, Monatsabrechnung) oder frei mit Positionen. Kunden sind Mitglieder oder eigene Stammdaten (andere Vereine, Firmen, Charterkunden).
+- **Lückenlose Nummernkreise**; Entwurf → ausgestellt → bezahlt. Ausgestellte Rechnungen sind unveränderlich; Korrektur durch Storno oder Gutschrift mit eigener Nummer.
+- PDF im Vereinsdesign, optional als E-Rechnung; Versand per Mail mit Protokoll; QR-Code für die Überweisung.
 
-**ERP-Grundanforderungen, was fehlt** `[Offen]`
-- (a) **Ausgangsrechnungen:** schreiben statt nur hochladen, Nummernkreis, Kunden-Stammdaten (andere Vereine, Charterkunden, Firmen), Positionen, PDF, Versand, Storno und Gutschrift; eigene Liste der Ausgangsbelege.
-- (b) **Offene Posten** beider Seiten (Lieferanten, Mitglieder, Kunden) mit Fälligkeit, Alter und Teilzahlung.
-- (c) **Mahnwesen:** Stufen (Erinnerung, Mahnung, letzte Mahnung), Fristen ab Fälligkeit, Gebühr, Folgen (z. B. Hinweis im Manifest), auch für Beiträge und Rechnungen an Dritte.
-- (d) **Zahlungsverkehr:** Überweisungsdatei für Lieferanten und Auszahlungen, Lastschriftdatei (SEPA), Abgleich mit dem Kontoauszug.
-- (e) **Doppelte Buchführung:** jede Belastung eines Betriebskontos (Flug, Sprung, Gebühr) braucht ihren Ertrag auf einer Kostenstelle, sonst fehlen diese Erträge im Ergebnis.
-- (f) **Buchungsnummer** je Buchung und Export mit Belegnummern.
-- (g) **Umsatzsteuer:** netto, Steuersatz, Steuer, brutto, Vorsteuer; abschaltbar, solange der Verein nicht pflichtig ist.
-- (h) **Ergebnis je Zeitraum** (von–bis, Monat, Quartal), nicht nur je Jahr.
-- (i) **Monatsabschluss als ein Ablauf:** Monatsrechnungen und Kontostand-Mails an die Monatsfreigabe koppeln.
-- (j) **Auslagen von Personen ohne Betriebskonto** (Erstattung bar oder per Überweisung).
-- (k) **Export im Format des Steuerberaters** (z. B. BMD) statt nur CSV.
+### Betriebskonten der Mitglieder
 
-**Weitere offene Fragen** `[Offen]`
-- **Ergebnis:** Erlöse aus Flügen haben keine Kostenstelle (Charter und Schulung gehen auf das Betriebskonto); braucht eine Betriebsart „Ertrag auf Kostenstelle“? Flugzeug-Kostenstellen zeigen außer der Umlage keinen Ertrag. Gemeinsame Kosten (Hangar) werden nur verteilt, wenn die Buchung geteilt wird. Die Auswertung rechnet aus dem Geldfluss: Rechnungen ohne Abbuchung und Gutschein-Verbindlichkeiten fehlen. Flugstunden früherer Jahre brauchen einen Import.
-- **Wirtschaftlichkeit je Sparte:** wie Fixkosten auf Sparten und Flugzeuge umgelegt werden und woraus der „angemessene Charter-Satz“ berechnet wird.
-- **Umlage der Flugkosten:** ist die Verrechnung ohne Geld der richtige Weg; sollen die Umlage-Arten in der Kostenarten-Liste sichtbar sein?
-- **Flugsperre nach der Verrechnung:** ein verrechneter Flug soll im Bordbuch nicht mehr änderbar sein (nur Storno); das Mock-up sperrt nichts.
-- **Zu bearbeiten als gemeinsamer Eingang des Kassiers:** Rechnungen ohne Zahlung, Mitglieder im Minus und verrechenbare Flüge stehen nur als Links unter „Außerdem offen“, nicht in der Liste.
-- **Zahlungsauftrag:** von Hand im Online-Banking (Mock-up) oder als SEPA-Datei; braucht die Freigabe eine zweite Person?
-- **Monatsfreigabe:** nur in Reihenfolge? Zusätzlich eine Jahresfreigabe? Zweite Person beim Aufheben (Vier-Augen-Prinzip)? Reichen zwei Prüfvermerke je Jahr? Darf „Zusammenführen“ von Kostenstellen Buchungen in freigegebenen Monaten umschlüsseln?
-- **Eigenbeleg:** ab welchem Betrag eine zweite Unterschrift und von wem. Kassendifferenzen brauchen im Mock-up ebenfalls einen Eigenbeleg; so gewollt? Der Eigenbeleg aus dem Bordbuch ist nur ein Vermerk am Eintrag.
-- **Kassa zählen:** Intervall (Mock-up 30 Tage), wer zählt, Vier-Augen-Prinzip; Differenz sofort auf eine Standard-Kostenstelle oder offen bis zur Zuordnung (Mock-up: offen).
-- **Regeln:** je Konto gültig? Wer legt sie an? Wie oft und von wem wird mit der Bank abgeglichen?
-- **Belegpostfach:** echte Adresse, Aufbewahrung der Mails.
-- **Wiederkehrende Rechnungen:** je Zeitraum oder je Vertrag (Versicherung je Flugzeug)? Gutschrift mit einer offenen Rechnung verrechenbar?
-- **Betriebskonten:** Referenz je Konto statt Name im Verwendungszweck; Beitrag als Ertrag bei Zahlung oder bei Rechnung; Mahnstufen mit Fristen; Recht für Storno und Grenzen (Mock-up `billing.accounts.manage`). Wohin gehören die Erträge der Belastungen in den Buchungen, damit dort „Rechnung: Monatsrechnung …“ steht?
-- **Beiträge** sind noch kein Ziel einer Bankzeile (auch nicht als Teil einer Aufteilung).
-- **Auslagen:** falsch erfasste Auslage rückgängig machen (Gegenbuchung auf Kostenstelle und Betriebskonto); Rückfrage an das Mitglied vor Ablehnung; Benachrichtigung bei Gutschrift oder Ablehnung; Sammelprüfung.
-- **Ohne Beleg:** Eigenbeleg als Dokument aus der Ausnahme erzeugen, Auswertung der Ausnahmen für den Rechnungsprüfer.
-- **Differenzposten:** Grenze für Rundung (Mock-up 1 €), ob sie eine Freigabe braucht; Teilzahlungen (Rechnung bleibt teilweise offen) sind nicht abgebildet.
-- **Beleg bei Online-Zahlungen** (Shop): welche Rechnung deckt sie?
-- **Steuerberatung klären:** Aufbewahrungsfristen (sieben oder zehn Jahre) und was der Verein nach § 21 Vereinsgesetz liefern muss; Tandem-Gäste mit Barzahlung: unentbehrlicher Hilfsbetrieb oder Beleg- und Registrierkassenpflicht; Einzweck- oder Mehrzweckgutschein und Umsatzsteuerpflicht; Spendenbestätigung nur bei Spendenbegünstigung. Siehe [recherche.md](../recherche.md).
-- **Darlehen von Mitgliedern:** ein bewusstes Darlehen mit Laufzeit und Rückzahlung ist etwas anderes als ein Guthaben und braucht Vertrag und eigenen Status; rechtlich mit dem Steuerberater klären (Einlagengeschäft, Gemeinnützigkeit).
-- **SEPA-Lastschrift für Beiträge:** denkbar, Folgen jenseits der Programmierung siehe [recherche.md](../recherche.md). Bis dahin Rechnung mit Überweisung und Zahlungsaufforderung.
+- **Einzahlen** bar (Kassier bucht bei Übergabe) oder per Überweisung mit der Referenz des Kontos, die den Eingang eindeutig zuordnet; optional online. Mitglieder melden Einzahlungen nicht selbst.
+- Eine Einzahlung ist **Guthaben, kein Ertrag**. Vorauszahlen ist der Normalfall. Eine Obergrenze ist optional (Standard aus).
+- **Belastet** wird durch verrechnete Flüge, Sprünge, Zusatzkosten und Gebühren. Jede Belastung bucht **im selben Schritt den Ertrag** auf Kostenstelle und Kostenart und verlinkt ihren Ursprung.
+- **Guthaben auszahlen** bar (sofort) oder als Zahlungsauftrag (gebucht, wenn die Bankzeile da ist). Jede Auszahlung hat einen Beleg.
+- **Grenzen:** Warnung unter einem einstellbaren Stand. Wer tiefer im Minus ist, als der Verein erlaubt, wird bei Reservierung und Check-in angezeigt; gesperrt wird niemand.
+- Belege des Betriebskontos (Quittung, Einzahlung, Auszahlung, Abrechnung) nennen den Kassier nicht und brauchen keine Unterschrift.
+- **Mein Konto** zeigt dem Mitglied nur das eigene Konto: Stand, Bewegungen mit Ursprung, Rechnungen, offene Beiträge, Auslagen, IBAN und Referenz.
 
-**Vorschläge** `[Vorschlag]`
-- Zuerst Rechnung mit Überweisung und Mahnung, Lastschrift später als zweite Zahlart, ohne dass sich das Hauptbuch ändert.
-- **Datenmodell:** doppeltes Hauptbuch mit Kostenstellen; Mitgliederkonten als Unterkonten; Belege als eigenes Objekt (Eingang, Verknüpfung, KI-Vorschlag).
-- Kontoauszüge der Betriebskonten gehen am Monatsende erst nach Freigabe des Kassiers hinaus.
-- Automatischer Bankabgleich je Konto; erwartete Rechnung als „entfällt“ markieren; Rückfrage und Mahnung an Lieferanten; Beleg-Weiterleitung je Lieferant; Standard-Kostenart je Kostenstelle; Export direkt an den Steuerberater senden; Tagesabschluss-Belege in der Monatsfreigabe prüfen.
-- Eine Regel, die ohne Bestätigung bucht (widerspricht „nichts wird automatisch gebucht“, daher nur Vorschlag).
-- Modul-Schalter Finanzen: Beitragslauf, Bankanbindung mit KI-Zuordnung, Belege; Kostenstellen je Betrieb vorbelegen.
-- Einzahlen vom Handy (siehe [recherche.md](../recherche.md)).
+### Auslagen
+
+- Mitglieder reichen Auslagen selbst ein: Beleg, Zweck, bei Treibstoff das Flugzeug. Privat bezahlter Treibstoff aus Bordbuch und AFP kommt automatisch dazu.
+- Der Kassier prüft, korrigiert bei Bedarf, fragt zurück oder lehnt mit Grund ab. Mit der Freigabe wird auf Kostenstelle und Kostenart gebucht, als hätte der Verein selbst bezahlt.
+- **Erstattung nach Wahl:** Gutschrift aufs Betriebskonto (Standard), bar oder Überweisung. Ohne Betriebskonto nur bar oder Überweisung.
+- Das Mitglied sieht den Stand und wird über Entscheidung und Rückfrage benachrichtigt. Falsche Auslagen werden storniert.
+
+### Flüge und Sprünge verrechnen
+
+- **Flüge** werden im Bordbuch je Flugzeug geprüft und gesammelt verrechnet: Flugzeit × Preis der [Betriebsart](05-afp.md) am Flugtag, Aufteilung änderbar. Vor dem Buchen zeigt eine Liste je Betriebskonto alten und neuen Stand. Nichts wird automatisch gebucht; danach ist der Flug gesperrt.
+- **Anteil des Piloten:** Belastung des Betriebskontos, Ertrag auf der Kostenstelle des **Flugzeugs**.
+- **Anteil des Vereins** (z. B. Sprungbetrieb): **interne Umlage** ohne Geld. Kosten auf der zahlenden Kostenstelle, gleicher Betrag als Ertrag des Flugzeugs. So trägt jede Sparte ihre Flüge, und das Vereinsergebnis bleibt gleich.
+- **Sprünge** bucht das [Manifest](06-manifest.md) auf die Sparte Sportspringen, **Tandems** werden mit dem Flug Ertrag der Sparte Tandem.
+
+### Offene Posten und Mahnwesen
+
+- **Eine Liste für beide Richtungen:** Forderungen (Mitglieder, Kunden, Gäste) und Verbindlichkeiten (Lieferanten, Auszahlungen), mit Fälligkeit, Alter und Teilzahlungen.
+- Zahlungsziel Standard 14 Tage. Ein Betriebskonto im Minus wird mit der Monatsabrechnung fällig.
+- **Mahnlauf:** Das System schlägt vor, der Kassier gibt frei. **Vollständig konfigurierbar:** ein/aus, Anzahl der Stufen, Fristen, Texte, Spesen, Mindestbetrag, für welche Forderungen (Betriebskonten, Beiträge, Rechnungen). Vorbefüllt:
+
+| Stufe | Frist | Inhalt |
+|---|---|---|
+| Zahlungserinnerung | 7 Tage nach Fälligkeit | freundlich, ohne Kosten |
+| 1. Mahnung | 14 Tage später | neue Frist |
+| Letzte Mahnung | 14 Tage später | letzte Frist, danach entscheidet der Vorstand |
+
+- Spesen sind mit 0 € vorbefüllt. Einzelne Personen oder Posten lassen sich mit Grund aussetzen. Nach der letzten Stufe folgt eine Aufgabe für den Vorstand, kein Automatismus.
+
+### Zahlungsverkehr
+
+- **Überweisungen:** Fällige Rechnungen, Auszahlungen und Erstattungen werden gesammelt und als SEPA-Datei (pain.001) ausgegeben; freigegeben wird im Online-Banking. Der Posten gilt erst als bezahlt, wenn die Bankzeile da ist.
+- **Lastschrift** (Modul, **nicht in der ersten Version**; das Datenmodell sieht sie vor): Mandat mit Referenz aus dem Aufnahmeantrag oder in Mein Konto, Vorabinformation mit der Rechnung, Einzugsdatei (pain.008) für Beiträge und Betriebskonten im Minus. Rücklastschriften öffnen den Posten wieder und buchen die Spesen.
+
+### Kassa
+
+- Das **Kassabuch** entsteht laufend aus Bareinzahlungen, Verkäufen, Abrechnungen, Auslagen und Umbuchungen, mit fortlaufender Nummer und Stand. Der Stand kann nie negativ werden.
+- **Zählen** jederzeit, spätestens vor jeder Monatsfreigabe: nach Scheinen und Münzen oder als Summe. Eine Differenz wird mit Grund sofort auf „Kassendifferenz“ gebucht; das Zählprotokoll ist der Beleg.
+- Buchungen eines nicht festgeschriebenen Sprungtags sind als vorläufig markiert.
+
+### Kostenstellen, Kostenarten, Steuerbereich
+
+- **Kostenstelle** sagt wofür: Flugzeuge (automatisch), Sparten (z. B. Tandem, Sportspringen, Charter), Allgemein. **Kostenart** sagt was: z. B. Treibstoff, Wartung, Versicherung; bei Kosten **variabel** (je Flugstunde) oder **fix** (pro Jahr).
+- **Steuerbereich** je Kostenstelle, vorbefüllt und änderbar: in Österreich Vereinsbereich, unentbehrlicher, entbehrlicher oder begünstigungsschädlicher Betrieb; in Deutschland ideeller Bereich, Vermögensverwaltung, Zweckbetrieb, wirtschaftlicher Geschäftsbetrieb. **Tandem ist als Hilfsbetrieb geführt** (in Deutschland Zweckbetrieb), nicht als wirtschaftlicher Betrieb: Die Gäste sind Mitglieder, und die Einnahmen finanzieren den Sport. Umsatz und Ergebnis je Bereich stehen den gesetzlichen Grenzen gegenüber (Warnung siehe Steuern).
+- Kostenstellen werden archiviert, nicht gelöscht. Zusammenführen wirkt nur auf offene Monate; freigegebene bleiben, wie sie sind.
+
+### Auswertung
+
+- **Ergebnis** für jeden Zeitraum (Monat, Quartal, Jahr, frei) und jede Auswahl von Kostenstellen und Kostenarten, mit Vorjahr und Budget. Jede Zahl führt zu ihren Buchungen und Belegen.
+- **Zwei Sichten:**
+  - *Geldfluss* (Einnahmen und Ausgaben): für die gesetzliche Einnahmen-Ausgaben-Rechnung.
+  - *Ergebnis* (Erträge und Kosten im Zeitraum, in dem sie entstehen): für die Steuerung; offene Rechnungen und Verbindlichkeiten sind enthalten.
+- **Flugzeuge:** Flugstunden, Erträge, variable Kosten je Stunde, Fixkosten, Durchschnittspreis Treibstoff.
+- **Preis gegen Kosten:** Den Charter-Satz legt der Verein fest, je Flugzeug und [Betriebsart](05-afp.md). Die Auswertung stellt ihm die tatsächlichen Kosten pro Stunde gegenüber; sie ändert keinen Preis.
+- **Tatsächliche Kosten pro Stunde:** variable Kosten je Stunde (letzte 12 Monate) + Fixkosten des Jahres ÷ geplante Flugstunden. Vorgabe für die geplanten Stunden ist der Durchschnitt der letzten drei Jahre, änderbar. Ein Preis, der sie nicht deckt, wird markiert.
+- **Gemeinsame Kosten** (Hangar, Verwaltung) werden auf Wunsch in der Auswertung verteilt: nach Flugstunden oder festem Prozentsatz. Gebucht wird das nicht.
+- **Vermögensübersicht:** Geldkonten, Forderungen, Verbindlichkeiten, Guthaben der Mitglieder, Gutscheine. Dazu **frei verfügbar** (siehe [Tickets](07-tickets-shop.md)).
+
+### Monatsabschluss
+
+Ein geführter Ablauf; jeder offene Punkt verlinkt die Stelle, wo er erledigt wird:
+
+1. Sprungtage festgeschrieben, Flüge verrechnet, Auslagen entschieden.
+2. Alle Buchungen zugeordnet und belegt.
+3. Geldkonten abgeglichen (Bankstand gleich Buchstand), Kassa gezählt.
+4. **Freigeben:** Der Monat ist gesperrt.
+5. **Versand:** je Betriebskonto mit Bewegung oder Saldo eine Monatsabrechnung (Anfangsstand, Leistungen, Zahlungen, Endstand) per Mail, bei Minus mit Zahlungsaufforderung und Fälligkeit. Danach Vorschlag für den Mahnlauf.
+
+- Monate werden in Reihenfolge freigegeben. Wieder öffnen kann sie, wer freigeben darf, mit Grund; versendete Abrechnungen bleiben, Korrekturen erscheinen in der nächsten. Für Buchungen mit Datum in einem gesperrten Monat gilt der erste offene.
+- Ein Mitglied kann jederzeit eine Zwischenabrechnung anfordern.
+
+### Jahresabschluss und Prüfung
+
+- **Einnahmen-Ausgaben-Rechnung mit Vermögensübersicht** je Rechnungsjahr, mit Frist und Aufgabe. Rechnungsjahr einstellbar.
+- **Rechnungsprüfer** haben lesenden Zugriff auf alles und eine eigene Ansicht: Eigenbelege, Differenzposten, Kassendifferenzen, Stornos, wieder geöffnete Monate, Preiskorrekturen, Stichproben. Jeder der beiden Prüfer hält sein Ergebnis fest; danach ist das Jahr gesperrt.
+- **Export für die Steuerberatung:** Buchungen mit Nummern, Konten, Steuerbereich und Belegen (ZIP) im Format BMD oder DATEV, dazu CSV. Nicht freigegebene Monate sind als vorläufig markiert.
+- **Umstieg:** Anfangsstände aller Konten, offene Posten und offene Gutscheine werden zu einem Stichtag übernommen.
+
+### Steuern
+
+- **Grundannahme:** gemeinnütziger Verein ohne Umsatzsteuer; Rechnungen tragen den passenden Hinweis aus dem Länderprofil.
+- **Umsatzsteuer** (Modul): Steuersatz je Kostenart und Katalogart, Netto, Steuer, Brutto, Vorsteuer, Auswertung je Meldezeitraum. Ein Gutschein ist Einzweckgutschein (Steuer beim Verkauf), solange Leistung und Steuersatz feststehen.
+- **Keine Registrierkasse:** FlightHub ist keine zertifizierte Kasse.
+- **Grenzen überwachen:** Umsatz und Barumsatz (in Österreich einschließlich Karte) je Steuerbereich laufen gegen die gesetzlichen Grenzen. Warnung an Kassier und Obmann, **bevor** eine Grenze erreicht ist (Standard 70 und 90 %, auch als Hochrechnung auf das Jahr), mit der Aufgabe, die Steuerberatung einzubeziehen.
+
+### Kredite
+
+Laufende Kredite des Vereins (Bank oder andere Geldgeber) sind einfach abgebildet: Geldgeber, Betrag, Laufzeit, Zinssatz, Rate, Vertrag als Datei. Der Reststand steht als Schuld in der Vermögensübersicht, jede Rate wird in Tilgung und Zinsen geteilt. Guthaben auf Betriebskonten sind keine Kredite.
+
+## Stand Mock-up
+
+| Bereich | Gezeigt | Fehlt |
+|---|---|---|
+| Buchungen | Geldkonten, Zuordnen, Aufteilen, Regeln, Vorschläge, Umbuchung | Buchungsnummer, Stripe- und Kartenkonto, Storno als einzige Korrektur nach Freigabe |
+| Belege | Erfassen, mehrere Rechnungen je Buchung, Differenzposten, Eigenbeleg mit zwei Unterschriften | Teilzahlung, E-Rechnung |
+| Eingangsrechnungen | Liste, Lieferanten, wiederkehrend, Auswertung | Fälligkeit, Prüfung gegen das Bordbuch |
+| Ausgangsrechnungen | Beleg an eine Zahlung hängen | schreiben, Nummernkreis, Kunden, Storno |
+| Betriebskonten | Einzahlen, Auszahlen, Monatsrechnung, Auszug | Ertrag je Belastung, Referenz je Konto |
+| Auslagen | Einreichen, Prüfen, Gutschreiben | Rückfrage, Erstattung ohne Betriebskonto, Storno |
+| Verrechnung | Flüge, Sprünge, Umlage | Sperre nach Verrechnung; „Alle Flugzeuge“ entfällt |
+| Offene Posten, Mahnwesen | Erinnerung von Hand | alles Weitere |
+| Zahlungsverkehr | Zahlungsauftrag je Auszahlung | SEPA-Dateien, Lastschrift |
+| Auswertung | Ergebnis je Jahr, Satz je Stunde, Budget | freie Zeiträume, zwei Sichten, Steuerbereich, Warnung vor Grenzen, Verteilung, Kredite, frei verfügbar |
+| Abschluss | Checkliste, Freigabe, Kassa zählen, Jahresabschluss, Prüfer, Export | Versand gekoppelt, Reihenfolge, BMD/DATEV |

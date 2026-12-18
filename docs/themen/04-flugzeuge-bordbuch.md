@@ -1,57 +1,51 @@
 # 04 · Flugzeuge, Reservierungen, Bordbuch
 
-Flugzeugdaten mit Wartung und Dokumenten, Reservierungskalender, Bordbuch mit Treibstoff und Tankbelegen.
+## Spezifikation
 
-## Im Mock-up
+### Flugzeuge
 
-**Flugzeuge**
-- **Übersicht:** je Flugzeug eine Karte mit Zustand, Stunden, nächster Fälligkeit, Warnung und Schnellzugriffen (Rechner für Masse und Schwerpunkt, Bordbuch). Kein Knopf „Reservieren“, dafür ist der Kalender da.
-- **Details in Reitern:** Übersicht (Zahlen, eine Fälligkeitsliste, zuletzt gewartet), Wartung, Komponenten, Dokumente, Masse und Schwerpunkt, Stammdaten, Kosten. Ein Punkt am Reiter zeigt, wo etwas Aufmerksamkeit braucht.
-- **Eine Fälligkeitsliste** fasst Wartung, Komponenten und Dokumente zusammen, das Dringendste zuerst.
-- **Wartung** nach Flugstunden und/oder Datum; „Erledigt buchen“ schreibt die Historie und rollt die nächste Fälligkeit fort.
-- **Komponenten** (Motor, Propeller …) laufen nach Stunden seit Einbau gegen das TBO und optional nach Kalenderlimit, was zuerst eintritt; „Überholt buchen“ (Stunden beginnen neu), „Ausbauen“, „Verschrotten“, Liste der ausgebauten.
-- **Dokumente** (z. B. Versicherungsnachweis) mit Ablaufdatum, Schlagworten und „sperrt Reservierungen, wenn abgelaufen“. Für **alle Mitglieder einsehbar**, daher werden die Dateien gespeichert (Gegensatz zu den Dokumenten der Mitglieder). Hochladen und neue Version: `aircraft.documents.upload`; Löschen: `aircraft.documents.manage`. Versionierung je Verein schaltbar (siehe [Vereinseinstellungen](09-vereinseinstellungen.md)).
-- **Es gibt keinen Flug ohne Reservierung** (sonst ist der Verbleib unklar). Ein Flugzeug mit abgelaufenem Sperr-Dokument oder in Wartung kann weder reserviert noch für einen Sprungtag gewählt werden.
-- **Masse und Schwerpunkt konfigurierbar:** Leermasse, Leerschwerpunkt, MTOM, Tank, Verbrauch, Schwerpunktgrenzen aus dem AFM (Punkte mit Diagramm), Beladestationen, Springergewicht-Schwellen; Ändern braucht `aircraft.edit`.
-- **Rechner** für Masse und Schwerpunkt: eigene Seite je Flugzeug mit Umschalter, für alle Piloten. AFP und Flugseite nutzen dieselben Daten.
-- **Einheiten je Flugzeug:** kg oder lb, m oder Zoll, L oder US gal. Gespeichert wird metrisch; Daten, Rechner, AFP und Nachweis-PDF folgen den Einheiten des Flugzeugs, daneben steht der metrische Wert. Personengewichte bleiben vereinsweit in kg.
+- **Übersicht:** je Flugzeug Zustand, Flugstunden, nächste Fälligkeit, Warnungen und direkter Weg zu Rechner und Bordbuch.
+- **Eine Fälligkeitsliste** je Flugzeug fasst Wartung, Komponenten und Dokumente zusammen, das Dringendste zuerst.
+- **Wartung** nach Flugstunden, Datum oder beidem. Erledigt buchen schreibt die Historie und setzt die nächste Fälligkeit.
+- **Komponenten** (Motor, Propeller …) laufen nach Stunden seit Einbau oder Überholung gegen das TBO und optional gegen ein Kalenderlimit; ausbauen, überholen, verschrotten; ausgebaute bleiben dokumentiert.
+- **Dokumente** (z. B. Versicherung, ARC) mit Datei, Dokumentart, Ablaufdatum und (je Verein schaltbar) früheren Versionen; für alle Mitglieder einsehbar. Je Dokument einstellbar, ob es nach Ablauf das Flugzeug sperrt.
+- **Gesperrt** (abgelaufenes Sperr-Dokument, in Wartung, von Hand): nicht reservierbar und für keinen Sprungtag wählbar; es erscheint ausgegraut mit Grund. Ausnahme nur mit Recht und Begründung (z. B. Überführungsflug).
+- **Warnschwellen** je Verein einstellbar (Standard: Dokumente 45 und 5 Tage, Wartung und Komponenten 80, 90 und 95 %), ebenso die Funktionen, die dazu Mails bekommen.
+- **Stundenzähler** (Hobbs, Tach) je Flugzeug zuschaltbar; dann werden sie bei jedem Flug erfasst und gegen die Flugzeit geprüft.
+- **Masse und Schwerpunkt:** Leermasse, Leerschwerpunkt, MTOM, Tank, Verbrauch, Schwerpunktgrenzen (Punkte mit Diagramm), Beladestationen, Höchstzahl Springer, maximale Beladung. Ein **Rechner** steht allen Piloten offen; AFP und Rechner nutzen dieselben Daten.
+- **Einheiten je Flugzeug** (kg/lb, m/in, L/US gal): gespeichert wird metrisch, angezeigt in der Einheit des Flugzeugs mit metrischem Wert daneben. Personengewichte immer in kg.
+- **Preise** je Betriebsart: siehe [AFP und Betriebsarten](05-afp.md).
 
-**Reservierungen**
-- Kalender als Zeitleiste: Tage untereinander, je Flugzeug eine Spur über dieselbe Zeitachse, Nachtstunden ausgeblendet; Konflikterkennung.
-- Mehrere Tage und mehrere Reservierungen pro Person.
-- Eine Pilotenreservierung, die sich mit einem Sprungtag überschneidet, kommt auf **Standby** (wird nicht gesperrt). Ein neuer Sprungtag reserviert das Flugzeug mit Vorrang.
+### Reservierungen
 
-**Bordbuch**
-- Liste schlank, Icons und Labels, Pagination; je Flugzeug oder „Alle Flugzeuge“.
-- Einträge ohne AFP sind erlaubt (von Hand).
-- `[Entwurf]` Kraftstoff und Öl als getrennte, optionale Abschnitte im Eintrag.
-- Verrechnung der Flüge liegt im Bordbuch (siehe [Finanzen](08-finanzen.md)).
+- Kalender als Zeitleiste mit einer Spur je Flugzeug; Reservierungen über mehrere Tage; Konflikte werden sofort angezeigt. Verschieben und Verlängern auch per Drag and Drop.
+- **Kein Flug ohne Reservierung.** Für Sprungflüge zählt die Reservierung des Sprungtags. Bei nacherfassten Flügen ohne Reservierung legt das System sie rückwirkend an.
+- **Sprungtage haben Vorrang:** Überschneidende Reservierungen kommen auf Standby, der Inhaber wird benachrichtigt und rückt automatisch nach, wenn der Sprungtag entfällt.
+- Längste Dauer und Vorlaufzeit je Verein einstellbar.
 
-**Treibstoff und Tankbelege**
-- **Treibstoff ändert sich nur über einen Bordbuch-Eintrag oder einen AFP** (aus dem ein Eintrag wird); kein eigener Treibstoff-Bereich, kein Tank-Protokoll. Der **Tankinhalt** ist der Stand nach dem letzten Eintrag (Start, minus Verbrauch der Flugzeit, plus Uplift).
-- Im Eintrag bzw. AFP: **Uplift** (getankt, vor oder nach dem Flug), **De-fueling** (abgetankt, Pflichtkommentar) und nur ausnahmsweise **Inhalt korrigieren** (Grund: Peilstab oder Tankanzeige, Fehler bei früherer Eingabe, Sonstiges; ohne Vorauswahl).
-- **Beleg gleich erfassen:** Datei oder Foto (am Handy die Kamera) oder **mit dem Handy scannen** (der Computer zeigt einen QR-Code, das Handy öffnet einen Scanner, der Scan wird angehängt). Ein **Sprachmodell liest** Lieferant, Datum, Belegnummer, Summe, Liter und Literpreis; die Person prüft nur. Im Mock-up ist das Lesen erfunden.
-- **Summe und Literpreis sind bei Treibstoff Pflicht**; daraus entsteht der durchschnittliche Treibstoffpreis (gewichtet nach Litern).
-- **„Wer hat bezahlt?“** ist Pflicht, ohne Vorbelegung der Art: **Lieferschein** (der Verein zahlt, der Beleg wartet auf seine Abbuchung) oder **Privat vorgestreckt** (wird zur Auslage zur Prüfung; Person vorbelegt mit dem angemeldeten Nutzer, änderbar).
-- Ohne Beleg zwei getrennte Wege: **„Beleg kommt später“** (Eintrag geht weiter, Nachreichen über „Beleg fehlt“) und **„Kein Beleg vorhanden“**: fragt, woher der Treibstoff kommt: **vereinseigener Treibstoff** (nichts zu belegen) oder **gekauft, Beleg fehlt** (Grund, optional Eigenbeleg mit dem bezahlten Betrag).
-- **Uplift in Eile:** Ein Uplift braucht nur die Liter; Beleg, Preis und Bezahlung werden ausschließlich über „Beleg fehlt“ im Bordbuch nachgereicht.
-- **Hinweis an den Piloten**, solange Belege zu seinen Uplifts fehlen: auffälliger Kasten mit „Zum Bordbuch“ in seiner Übersicht und im Bordbuch (Filter „Meine Flüge ohne Tankbeleg“); im AFP nur eine dezente Zeile.
-- **Abweichende Liter:** Nennt der Beleg andere Liter als der Eintrag, wird deutlich gefragt („Wurden wirklich X L getankt?“): „X L übernehmen“ (Eintrag und Tankinhalt werden nachgezogen) oder „Y L stimmt“.
-- **Öl wird nur gezählt:** Menge, kein Beleg, kein „Beleg fehlt“.
+### Bordbuch
 
-## Noch nicht im Mock-up
+- Ein Bordbuch je Flugzeug. Einträge entstehen **aus einem AFP** (Regel bei Absetzflügen) oder werden **von Hand nacherfasst** (Regel im Charterbetrieb, am Boden oder im Büro).
+- Ein Eintrag enthält Pilot, Betriebsart, Start- und Zielort, Zeiten (Off-block, Take-off, Landing, On-block), Landungen und optional Kraftstoff, Öl, Zählerstände, Bemerkungen und Mängel.
+- Geprüft wird die lückenlose Folge: keine Überschneidung, Startort gleich letzter Zielort, Zählerstände fortlaufend. Abweichungen warnen.
+- **Eigene Einträge** sind änderbar, bis sie geprüft sind. Nach der Verrechnung ist ein Eintrag gesperrt; Korrektur nur über Storno der Verrechnung.
+- **Schulung** (zuschaltbar): Eintrag mit Flugschüler und Fluglehrer, Ausbildungsnachweis je Schüler.
+- Verrechnung der Flüge: siehe [Finanzen](08-finanzen.md).
+- Bestehende Bordbuchdaten werden beim Umstieg einmalig importiert.
 
-- **Reservierungen per Drag and Drop** verschieben und in der Größe ändern.
-- **Echtzeit** im Kalender (Änderungen anderer sofort sichtbar).
-- `[Richtung]` Bestehende Bordbuchdaten werden beim Umstieg einmalig importiert; danach nur neue Einträge.
+### Treibstoff, Öl und Belege
 
-## Offen
+- Der **Tankinhalt ändert sich nur durch Flüge**: Verbrauch, Betankung, Abtanken (mit Kommentar) oder, als Ausnahme mit Grund, eine Korrektur nach Peilstab oder Anzeige.
+- Im AFP wird **vor** dem Flug getankt; im Bordbuch lässt sich auch eine Betankung nach dem Flug eintragen.
+- Für eine Betankung genügt am Flugzeug die Menge. Beleg, Preis und Zahler können nachgereicht werden; bis dahin zeigt der Eintrag „Beleg fehlt“, und der Pilot wird erinnert.
+- **Beleg** als Foto, Scan oder Datei. Ein Sprachmodell liest Lieferant, Datum, Nummer, Menge, Literpreis und Summe vor; die Person bestätigt. Weicht die Menge vom Eintrag ab, muss sie klären, welche stimmt.
+- **Wer gezahlt hat** ist wählbar, Standard ist der Pilot: **privat** (wird zur Auslage, siehe [Finanzen](08-finanzen.md)) oder **Verein** (Lieferschein, Rechnung folgt). Auch ein anderes Mitglied ist wählbar.
+- **Gibt es keinen Beleg, ist ein Eigenbeleg nötig**, sobald etwas bezahlt wurde. Nur vereinseigener Treibstoff braucht keinen.
+- Dichte als optionales Feld beim Betanken. Aus den Belegen entsteht der durchschnittliche Literpreis je Flugzeug und Zeitraum.
+- Öl wird nur als Menge erfasst.
 
-- `[Offen]` **Drag and Drop:** Bedienung und Konfliktfälle.
-- `[Offen]` Ein Uplift nach der Freigabe eines AFP ändert die Zahlen des unterschriebenen AFP nicht; braucht es einen neuen AFP?
-- `[Offen]` Tankbelege bei einem Flug, den ein anderes Mitglied als der Pilot bezahlt hat: Zahler ist wählbar, der Kassier prüft.
-- `[Offen]` Der Handy-Scanner braucht eine kurzlebige, einmalige Adresse je QR-Code; Aufbewahrung der Scans und Datenschutz.
-- `[Vorschlag]` **Flugzeuge, weiter:** Warnschwellen je Verein (Vorschlag: Dokumente 45 und 5 Tage, Komponenten 80, 90 und 95 %); Erinnerungsmails für Fälligkeiten; Stundenzähler (Hobbs, Tach) neben den Bordbuchstunden; Dichte des Treibstoffs je Flugzeug; Personengewichte in lb für Vereine, die so wiegen; Sperre je Dokument schaltbar, Ausnahme mit Begründung (z. B. Überführungsflug mit Genehmigung); Dokumentarten als Katalog.
-- `[Vorschlag]` **Charterbetrieb als Modul, weiter:** Schulung (Flugschüler, Instruktor, Ausbildungsnachweis), Standby-Liste, längste Reservierungsdauer und Vorlaufzeit.
-- `[Vorschlag]` Offline-Erfassung im Bordbuch mit späterem Abgleich.
-- `[Vorschlag]` Ein Sprachmodell prüft Tank-Lieferscheine und Sammelrechnungen der Flugplätze gegen die Bordbuch-Einträge (siehe [Finanzen](08-finanzen.md)).
+## Stand Mock-up
+
+- Drag and Drop, Echtzeit, Warnschwellen, Stundenzähler, Dichte, Schulung, Ausnahmen von einer Sperre und die Prüfung der lückenlosen Folge fehlen.
+- Zahler ist nicht vorbelegt; „gekauft, Beleg fehlt“ geht noch ohne Eigenbeleg.
+- Verrechnete Flüge sind noch änderbar.

@@ -1,17 +1,17 @@
-# Der Klickdummy (Mock-up)
+# Das Mock-up
 
-Kein Produkt: Er zeigt UI, UX und Abläufe, damit später nach Screenshots und Klickfolgen gebaut werden kann. Alle Daten sind erfundene Beispieldaten; es gibt kein Backend und keine Speicherung (ein Neuladen setzt alle Daten zurück; nur die Anmeldung bleibt im selben Browser-Tab erhalten). Was er je Thema zeigt, steht unter [themen/](themen/).
+Ein Klickdummy für UI, UX und Abläufe, kein Produkt. Alle Daten sind erfunden; es gibt kein Backend, ein Neuladen setzt alles zurück (nur die Anmeldung bleibt im selben Browser-Tab). Abweichungen von der Spezifikation stehen je Thema unter „Stand Mock-up“.
 
 ## Betrieb und Technik
 
 - Repository `andi-rainer/Flighthub-V2-MockUp` (öffentlich). Jeder Push auf `main` veröffentlicht die Seite: <https://andi-rainer.github.io/Flighthub-V2-MockUp/> (GitHub Actions, `.github/workflows/pages.yml`).
-- Technik nur für den Dummy, `[Entwurf]`: Vite 8, React, TypeScript (strikt), Tailwind v4, `react-router-dom` mit HashRouter, `lucide-react`, `clsx`. Sie gibt die Technik des Produkts nicht vor.
+- Technik: Vite 8, React, TypeScript (strikt), Tailwind v4, `react-router-dom` mit HashRouter, `lucide-react`, `clsx`.
 - Lokal: `npm install`, `npm run dev` (Port 5173), `npm run build` (Typprüfung und Build, muss durchlaufen). Basispfad aus `VITE_BASE` (Pages: `/<Repo>/`, lokal `/`); Bilder über `import.meta.env.BASE_URL`.
 - Zustand `src/state.tsx` (`useApp()`), Finanzen `src/pages/finance/ledger.ts` (`useLedger`), Rechte `src/permissions.ts`, Sitzung `src/session/` (`useSession().guarded(recht, aktion)` löst bei sensiblen Rechten die Bestätigung aus; Grenzen in `src/session/policy.ts`), Mitglieder in `src/data.ts`, Personen-Auswahl `src/MemberPicker.tsx`, Bestätigung `ConfirmDialog`/`useConfirm` in `src/ui.tsx`, Rückweg `src/backTo.ts`.
-- Anmeldung: Vorauswahl ist eine Demo-Person (Pilot, Fluglehrer, Kassier); im Benutzermenü lässt sich die Person wechseln („Ansicht als“, nur Dummy). Das Demo-Passwort steht auf der Anmeldeseite.
+- Anmeldung: Vorauswahl ist eine Demo-Person (Pilot, Fluglehrer, Kassier); im Benutzermenü lässt sich die Person wechseln („Ansicht als“, nur im Mock-up). Das Demo-Passwort steht auf der Anmeldeseite.
 - Prüfung im Browser (Desktop 1440×900); automatische Tests gibt es nicht.
-- PDFs: Der Dummy hat keinen Server. „Herunterladen“ und „Drucken“ öffnen beide den Druckdialog des Geräts (dort „Als PDF sichern“); jede Seite kommt auf ein eigenes A4-Blatt.
-- Nur im Dummy: „Alle einchecken“ bei den Springern am Platz; das Lesen von Belegen ist aus dem Dateinamen erfunden.
+- PDFs: Es gibt keinen Server. „Herunterladen“ und „Drucken“ öffnen beide den Druckdialog des Geräts (dort „Als PDF sichern“); jede Seite kommt auf ein eigenes A4-Blatt.
+- Nur im Mock-up: „Alle einchecken“ bei den Springern am Platz; das Lesen von Belegen ist aus dem Dateinamen erfunden.
 
 ## Seiten
 
@@ -37,6 +37,6 @@ Kein Produkt: Er zeigt UI, UX und Abläufe, damit später nach Screenshots und K
 | `/verein` | Vereinseinstellungen: Vereinsdaten, Betriebsarten, Module | `settings.edit.system` |
 | `/mein-konto` | Eigenes Betriebskonto, Auslagen | `billing.view.own` |
 
-## Was der Dummy grundsätzlich nicht zeigt
+## Was es grundsätzlich nicht zeigt
 
-Echte Datenhaltung, Rechteprüfung in einer Datenbank, E-Mail-Versand, PDF-Erzeugung auf dem Server, Bankanbindung, echte Zahlungen, Echtzeit zwischen Geräten, Offline-Betrieb, eine systematisch geprüfte Handy-Ansicht. Was je Thema fehlt, steht dort unter „Noch nicht im Mock-up“.
+Datenhaltung, Rechteprüfung auf dem Server, Mailversand, PDF-Erzeugung auf dem Server, Bankanbindung, echte Zahlungen, Echtzeit zwischen Geräten, Offline-Betrieb, englische Oberfläche, eine geprüfte Handy-Ansicht.

@@ -1,35 +1,37 @@
 # 02 · Rechte, Anmeldung, Geräte
 
-Wer was darf, und wie man sich sicher anmeldet, auch auf fremden Geräten.
+## Spezifikation
 
-## Im Mock-up
+### Funktionen und Rechte
 
-**Funktionen und Rechte**
-- Das System ist von Anfang an **berechtigungsbasiert**. Rechte hängen ausschließlich an **Funktionen**; Funktionen sind die einzige Quelle.
-- Ein **Katalog** mit Codes (z. B. `billing.periods.release`), Markierung **„sensibel“** und **Voraussetzungen** zwischen Rechten. Menü und Seiten hängen an den Codes.
-- Gelöschte oder gesperrte Mitglieder haben keine Rechte.
-- Obmann, Schriftführer und Kassier haben alle Rechte außer den Teilnahme-Rechten („Sprungflüge fliegen“, „Als Sportspringer springen“); diese haben nur die fachlichen Funktionen. `[Entwurf]` für die Ausnahme.
-- **Sperrschutz:** Die letzte Person mit „Berechtigungen verwalten“ kann nicht entfernt werden.
-- **Funktionen sind nur vorbefüllt:** elf Funktionen (Pilot, Fluglehrer, Chefpilot, Tandem-Master, Skydive-Instruktor, Sportspringer, Skydive-Pilot, Manifest-Koordinator, Kassier, Obmann, Schriftführer); umbenennen (Name, Gruppe), löschen (nennt vorher alle Inhaber), neu anlegen (optional mit den Rechten einer anderen Funktion). Funktion zuweisen in drei Schritten in der Mitgliederakte.
-- **Verhalten hängt an Berechtigungen, nie am Namen einer Funktion** (Funktionen sind umbenennbar und löschbar). Beispiele: „Sprungflüge fliegen“ (als Pilot eintragbar), „Als Sportspringer springen“ (einchecken, einteilbar). Ausnahme: Dienste am Sprungtag fragen bewusst nach Funktionen.
+- **Rechte hängen nur an Funktionen**, nie direkt an Personen. Eine Person kann mehrere Funktionen haben; ihre Rechte ergeben sich aus der Summe. Gesperrte und ausgetretene Mitglieder haben keine Rechte.
+- **Verhalten hängt am Recht, nie am Namen der Funktion.** Auch fachliche Fähigkeiten sind normale Rechte, z. B. Pilot, Absetzpilot, Sportspringer, Tandem-Master. Einzige Ausnahme: Dienste am Sprungtag verlangen bestimmte Funktionen.
+- **Funktionen sind Vereinsdaten:** vorbefüllt (Obmann, Schriftführer, Kassier, Rechnungsprüfer, Chefpilot, Pilot, Fluglehrer, Absetzpilot, Tandem-Master, Skydive-Instruktor, Sportspringer, Manifest-Koordinator), umbenennbar, löschbar (mit Anzeige der betroffenen Personen), neu anlegbar, auch als Kopie.
+- **Obmann, Schriftführer und Kassier haben standardmäßig alle Rechte.** Der Verein kann das ändern.
+- Die letzte Person, die Rechte verwalten darf, kann dieses Recht nicht verlieren.
+- Keine zeitlich begrenzten Zuweisungen.
 
-**Anmeldung und Geräte**
-- Anmeldung per Passwort mit „Diesem Gerät vertrauen“ (Standard aus) oder per **QR-Code** mit einem vertrauenswürdigen Handy. Die QR-Anmeldung erzeugt immer eine nicht vertrauenswürdige (öffentliche) Sitzung.
-- **Öffentliche Geräte:** Abmeldung nach 30 Minuten Inaktivität oder 3 Stunden, Warnung vorher, Restzeit oben rechts. Das Badge für öffentliche Geräte steht oben rechts.
-- **Step-up:** Sensible Rechte verlangen auf öffentlichen Geräten eine frische Bestätigung (15 Minuten gültig) per Passwort oder QR. QR: Der Computer zeigt Code und Zahl, das vertrauenswürdige Handy wählt die richtige Zahl unter dreien; eine falsche Wahl verbrennt den Code. 5 falsche Passwörter sperren 5 Minuten.
-- **Meine Geräte:** eigene aktive Geräte mit Vertrauensstatus, Abmeldung je Gerät.
+**Katalog der Rechte**
+- Die **Liste der Rechte ist Teil des Programms**: je Recht ein fester Code, Bereich, Bezeichnung, „sensibel“ ja/nein, vorausgesetzte Rechte und Standard-Funktionen. Ein neues Recht kommt nur mit einer neuen Programmfunktion dazu; der Verein kann keines erfinden.
+- Die **Zuordnung Funktion → Rechte liegt in der Datenbank** des Vereins und ist dort änderbar.
+- Jeder Zugriff wird **auf dem Server geprüft**; die Oberfläche blendet nur aus. Automatische Tests stellen sicher, dass Katalog, Datenbank und Prüfungen zusammenpassen.
 
-## Noch nicht im Mock-up
+### Einladung
 
-- Rechteprüfung in der Datenbank (serverseitig) zusätzlich zur Oberfläche.
-- Piloten sehen deutlich mehr; welche Bereiche genau, ist nicht festgelegt.
-- Einladung neuer Benutzer per Code; das Mock-up zeigt nur „Einladung mit Zugangslink“ beim Anlegen ohne Formular.
+- Ein neues Mitglied bekommt einen persönlichen, einmaligen Link, um Passwort und Profil einzurichten. Er wird **per E-Mail gesendet oder kopiert** (z. B. für einen Messenger).
+- Der Link läuft ab (Standard 7 Tage), lässt sich erneuern und widerrufen. Der Stand (eingeladen, aktiv, abgelaufen) ist in der Mitgliederakte sichtbar.
 
-## Offen
+### Anmeldung und Geräte
 
-- `[Offen]` **Zeitlich begrenzte Zuweisung** einer Funktion (gültig von–bis): bisher nie gebraucht; ob nötig.
-- `[Offen]` **Teilnahme-Rechte nicht für Verwaltungsfunktionen** (so im Mock-up): bestätigen. Ohne die Ausnahme hätte jedes Vorstandsmitglied sie, auch ohne Lizenz.
-- `[Vorschlag]` **Pflichten je Funktion** (gültige Dokumente): siehe [Mitglieder](03-mitglieder.md).
-- `[Vorschlag]` **Rechte als Katalog im Code plus Datenbank**, mit Prüftests gegen Abweichungen.
-- `[Vorschlag]` **Sicherheit als Modul-Schalter:** Fristen für öffentliche Geräte je Verein, QR-Anmeldung ein/aus.
-- `[Vorschlag]` Zeitlich begrenzte Freigabe für das Manifest, die zugleich zeigt, wer am Platz ist (siehe [recherche.md](../recherche.md)).
+- Anmeldung mit E-Mail und Passwort oder per **QR-Code** mit einem bereits vertrauten Handy. Passwort zurücksetzen per Mail.
+- Ein Gerät ist **öffentlich**, bis der Benutzer ihm ausdrücklich vertraut. Anmeldung per QR ist immer öffentlich.
+- **Öffentliche Geräte** melden nach Inaktivität (Standard 30 Minuten) und spätestens nach einer Höchstdauer (Standard 3 Stunden) ab, mit Warnung und sichtbarer Restzeit.
+- **Sensible Rechte** verlangen auf öffentlichen Geräten eine frische Bestätigung per Passwort oder QR (Standard 15 Minuten gültig). Bei QR zeigt der Bildschirm eine Zahl, die am Handy aus dreien gewählt wird; eine falsche Wahl macht den Code ungültig.
+- Nach 5 falschen Passwörtern 5 Minuten Sperre.
+- Jeder sieht seine angemeldeten Geräte und kann sie einzeln abmelden.
+- Fristen, Sperre und QR-Anmeldung sind je Verein einstellbar.
+
+## Stand Mock-up
+
+- Der Vorstand hat die fachlichen Rechte (Absetzpilot, Sportspringer, Tandem-Master) noch nicht als Standard; das Recht heißt dort „Sprungflüge fliegen“.
+- Einladung nur als Hinweis beim Anlegen; Fristen und QR-Anmeldung sind nicht einstellbar.

@@ -1,44 +1,69 @@
-# 01 · Grundlagen und Bedienung
+# 01 · Grundlagen
 
-Produktrahmen und die Bedienregeln, die überall gelten.
+Rahmen des Produkts und Regeln, die überall gelten.
 
-## Im Mock-up
+## Spezifikation
 
-- **Ein klarer Weg zum Ziel.** Ausnahmen sind diskret, brauchen Grund und Bestätigung und werden dokumentiert.
-- **Bestätigung für alles, was sich nicht leicht rückgängig machen lässt** (Buchungen, Personen von einer Load entfernen, Tag abschließen); solche Knöpfe sind dezent. `[Entwurf]` für die Form: kleiner Dialog mit ein bis zwei Zeilen (wer, Betrag, was gebucht wird), „Abbrechen“ und die Aktion; eine Maske, deren Knopf schon Betrag und Ziel nennt, gilt als Bestätigung.
-- **Keine Info-Texte**, die nur Regeln wiederholen; Regeln stehen in dieser Dokumentation.
-- **Pagination** bei allen langen Listen; Listen schlank.
-- **Rückweg:** Jede Detailseite aus einer Liste hat „Zurück zu …“, Reiter stehen in der Adresse (`?tab=`), die Zurücktaste führt in dieselbe Ansicht.
-- **Eine Personen-Auswahl für die ganze App:** Sofortsuche nach Name oder Funktion, zeigt nur Mitglieder mit passender Funktion oder Berechtigung, Zusatzinformation je Aufgabe (z. B. „n× · h“ bei Diensten, Saldo beim Zuweisen einer Überweisung), Warnung bei abgelaufenem Dokument, sinnvolle Reihenfolge je Aufgabe, Pfeiltasten und Eingabetaste.
-- **Aktionen in Tabellen** einheitlich, nicht verstreut. `[Entwurf]`: Klick auf die Zeile öffnet das Detail; höchstens ein sichtbarer Knopf je Zeile (der nächste Schritt), der Rest in der Detailansicht.
-- **Jedes angezeigte PDF** (Formulare, Anträge, Rechnungen, Beförderungsvertrag, M&B-Nachweis) lässt sich herunterladen oder drucken: ein Splitbutton, Hauptaktion „PDF herunterladen“, „Drucken“ über den Pfeil, Dokumentname als Dateiname. Im echten Projekt erzeugt der Server das PDF, das Layout bleibt.
-- **Übersicht (Dashboard)** neu gestaltet. `[Entwurf]` für den Aufbau: je Rolle (Aufgabenliste des Kassiers, Sprungtag, „Dein nächster Flug“ für Piloten, Startseite des Mitglieds).
-- Formulare sind zweisprachig (Deutsch, Englisch); die Oberfläche des Mock-ups ist Deutsch.
+### Rahmen
 
-## Noch nicht im Mock-up
+- **Eine Plattform für alles:** Mitglieder, Flugbetrieb, Sprungbetrieb, Finanzen. Ein zweites Programm für Buchhaltung oder Mitgliederverwaltung ist nicht nötig.
+- **Einfach halten.** Benutzer sind Ehrenamtliche, die das Programm selten verwenden, aber verwenden müssen. Jeder Ablauf muss ohne Einschulung verständlich sein.
+- Ein Verein betreibt Charter, Sprungbetrieb oder beides gemischt, mit beliebig vielen Flugzeugen; ein Flugzeug kann auf einen Betrieb beschränkt sein.
+- **Eine Installation pro Verein**, selbst gehostet, weniger als zehn Vereine, kein Mandantensystem. Währung EUR. Rechtlicher Rahmen: gemeinnützige Vereine in Österreich und Deutschland (Länderprofil, siehe [Vereinseinstellungen](09-vereinseinstellungen.md)).
+- **Eine Anwendung für alle Geräte** (PC, Tablet, Handy), keine zweite App. Manifest, Check-in, Bordbuch, AFP und Mein Konto sind zuerst für Tablet und Handy gebaut, alles andere zuerst für den PC. Sie lässt sich vom Browser aus als App auf den Startbildschirm legen.
+- **Vollständig internationalisiert** (Deutsch, Englisch): keine festen Texte im Code; Oberfläche, Mails und PDFs in der Sprache des Benutzers oder Empfängers. Frei benannte Vereinsdaten (z. B. Mitgliedschaften) bleiben einsprachig; Formulare und Shop-Texte pflegt der Verein in beiden Sprachen.
+- **Echtzeit:** Änderungen anderer erscheinen ohne Neuladen, zwingend bei Manifest, AFP und Kalender.
+- Wenig technische Schulden, gute Performance auch bei langen Listen, automatische Tests für jeden Schlüsselablauf.
 
-**Produkt und Rahmen**
-- FlightHub ist ein komplett eigenes Produkt. Die Spezifikation kommt vor dem Bau und funktioniert wie ein Benutzerhandbuch (spezifikations- und testgetrieben).
-- Ziele: wenig technische Schulden, leicht verständliche Bedienung, gute Performance.
-- **Eine Plattform für alles:** Mitglieder, Flugbetrieb, Sprungbetrieb und Finanzen (Bankdaten, Barausgaben, Belege, Rechnungen an Dritte). Ein zweites Programm für Buchhaltung oder Mitgliederverwaltung ist nicht nötig.
-- Aus dem echten Geldfluss ist sichtbar, ob die Sparten tragen (Sportspringen, Tandem, Charter von Mitgliedern, Charter an andere Clubs), auch als gemeinnütziger Verein.
-- Dynamisch: beliebig viele Flugzeuge; ein Flugzeug nur für Springen oder nur für Charter; ein Verein betreibt eventuell nur eines von beiden.
-- Betrieb: weniger als zehn Vereine, **eine Installation pro Verein**, jeder hostet selbst, kein Mandantensystem.
-- Sprache: Deutsch und Englisch; Währung EUR.
-- Ausweise und Lizenzen werden nicht gescannt, nur verfolgt (Art, Ablaufdatum).
-- Geräte: am Sprungtag meist Tablet, gelegentlich Handy; sonst der PC (Verrechnung, Mitglieder, Flugzeugdaten, Tickets, Shop). Manifest, Check-in, Bordbuch, AFP und Mein Konto sind für Tablet und Handy gebaut.
-- Nicht jetzt: Notruf mit Position bei Außenlandung, eigene Mobile-App.
-- Grundton: einfach halten. Der Verein ist gemeinnützig, es geht um Gemeinschaft und Freude am Fliegen und Springen, nicht um eine Firma.
+### Bedienung
 
-- Echte Kosten inklusive Fixkosten, um einen angemessenen Charter-Satz für Mitglieder zu berechnen (Methode offen, siehe [Finanzen](08-finanzen.md)).
-- Systematisch geprüfte Ansicht auf Handy und Tablet.
-- Englische Oberfläche (im Mock-up nur die Formulare).
+- **Ein klarer Weg zum Ziel.** Ausnahmen sind diskret, verlangen Grund und Bestätigung und werden protokolliert.
+- **Bestätigung** vor jeder Aktion, die Geld bucht, etwas versendet oder sich nicht einfach zurücknehmen lässt. Sie nennt, was passiert: Betrag, Konto, Empfänger. Alles andere wirkt sofort.
+- **Keine Info-Texte**, die nur Regeln wiederholen. Ist etwas nicht möglich, steht der Grund direkt dort.
+- **Listen:** schlank, suchbar, filterbar, seitenweise oder nachladend. Klick auf die Zeile öffnet das Detail. Höchstens eine sichtbare Aktion je Zeile (der nächste Schritt), weitere in der Detailansicht oder einem Aktionsmenü.
+- **Rückweg:** Jede Detailseite führt in dieselbe Ansicht zurück (Filter, Reiter, Position). Ansichten haben eine eigene Adresse und sind verlinkbar.
+- **Einstellungen** als schlanke Zeilen: Name links, Wert rechts, Speichern direkt am Feld.
+- **PDFs** lassen sich überall ansehen, herunterladen und drucken.
+- **Protokoll:** Fachliche Änderungen stehen mit Person, Zeitpunkt, altem und neuem Wert im Verlauf des Datensatzes.
 
-## Offen
+### Personen-Auswahl
 
-- `[Offen]` **Technik** des echten Produkts (Sprache, Framework, Datenbank, Hosting je Verein). Der Klickdummy gibt sie nicht vor.
-- `[Offen]` **Mobile Ansicht:** zwei Versionen (Handy, Laptop/Tablet) denkbar; ob und wann.
-- `[Offen]` **Zweisprachigkeit** der übrigen Texte: Mitgliedschaftsnamen und eigene Auswahllisten sind einsprachig.
-- `[Offen]` **Entwürfe bestätigen oder verwerfen:** alle `[Entwurf]`-Punkte in den Themen.
-- `[Vorschlag]` **Einstellungen als schlanke Zeilen** (Name links, Wert rechts, Zahlen speichern beim Verlassen des Felds), im Mock-up schon bei Manifest-Einstellungen, Modulen, Vereinsdaten und Betriebsarten; weitere Seiten könnten folgen.
-- `[Vorschlag]` **Nächste Schritte:** (1) Mock-up durchsehen und Entwürfe entscheiden; (2) Spezifikation und Benutzerhandbuch schreiben, jede Klickfolge als Szenario, später als Test; (3) Screenshots der Schlüsselabläufe; (4) erst dann Technik wählen und bauen.
+Ein Baustein für jede Stelle, an der ein Mitglied gewählt wird. Die aufrufende Stelle legt fest:
+
+| Vorgabe | Beispiel |
+|---|---|
+| Wer wählbar ist (Recht, Funktion, Mitgliedschaft, hat Betriebskonto) | Pilot eines Absetzflugs: nur Personen mit dem Recht „Absetzpilot“ |
+| Zusatzangabe je Person | Dienste: Anzahl und Stunden; Überweisung zuordnen: Kontostand |
+| Reihenfolge | Dienste: wer am wenigsten hatte zuerst; sonst zuletzt gewählte, dann alphabetisch |
+| Einzel- oder Mehrfachauswahl | Pilot: eine Person; Springer: mehrere |
+
+- Suche ab dem ersten Zeichen nach Vor- und Nachname in beliebiger Reihenfolge und nach Funktion, ohne Rücksicht auf Groß-/Kleinschreibung und Umlaute.
+- Wer nicht wählbar ist, erscheint nur, wenn der Grund hilft (z. B. „Medical abgelaufen“), dann grau mit Grund. Ablaufende Pflichtdokumente zeigen eine Warnung.
+- Mit Tastatur und Touch bedienbar; am Handy bildschirmfüllend.
+- Gesperrte und ausgetretene Mitglieder sind nie wählbar.
+
+### Übersicht (Dashboard)
+
+Die Startseite setzt sich aus Bausteinen zusammen, die an Rechten hängen. Reihenfolge: **was jetzt zu tun ist**, dann **was als Nächstes ansteht**, dann **Zahlen**. Höchstens sechs Bausteine sind sofort sichtbar, der Rest ist eingeklappt. Wer mehrere Funktionen hat, sieht die Bausteine zusammengeführt, ohne Doppelungen. Jeder Baustein führt an die Stelle, wo die Sache erledigt wird; Aufgaben ohne offene Punkte erscheinen nicht.
+
+| Rolle | Zu tun | Als Nächstes | Zahlen |
+|---|---|---|---|
+| Mitglied | eigene Dokumente laufen ab, offene Rechnung | eigene Reservierungen, Dienste, Sprungtage | Stand des Betriebskontos |
+| Pilot | AFP starten, Tankbelege fehlen | nächster Flug | eigene Flugstunden (Monat, Jahr) |
+| Manifest-Koordinator | Tag starten, Pflichtdienst fehlt, Tag abschließen | laufender oder nächster Sprungtag | Flüge, Springer, Tandems des Tages |
+| Chefpilot | Wartung und Dokumente fällig, Flüge prüfen | geplante Wartung | Auslastung je Flugzeug |
+| Schriftführer | Anträge entscheiden, gemeldete Dokumente prüfen | Austritte, ablaufende Dokumente | Mitglieder, Zu- und Abgänge |
+| Kassier | Buchungen zuordnen, Auslagen prüfen, Tage prüfen, Flüge verrechnen, Monat abschließen | fällige Rechnungen und Forderungen | Kontostände, frei verfügbar (siehe [Finanzen](08-finanzen.md)) |
+| Obmann | Tage prüfen, Anträge entscheiden | Sprungtage, Fälligkeiten | Ergebnis des Jahres mit Vorjahr, frei verfügbar, Mitglieder |
+
+### Benachrichtigungen
+
+- Ein Katalog aller Mails in den Vereinseinstellungen, nach Themen gruppiert (Konto, Mitgliedschaft, Reservierung und Flug, Flugzeug, Sprungtag, Verkauf). Je Mail: ein/aus, Text in beiden Sprachen mit Vorschau, Empfänger (bei internen Mails eine Funktion), Zeitpunkt, wo sinnvoll.
+- Pflichtmails (z. B. Kaufbestätigung, unterschriebener Vertrag) sind nicht abschaltbar. Es gibt keinen Hauptschalter für alle Mails.
+- Mails eines ausgeschalteten Moduls sind ausgeblendet. Jede gesendete Mail steht mit Zustellstatus im Protokoll und beim betroffenen Datensatz.
+
+## Stand Mock-up
+
+- Oberfläche nur auf Deutsch; keine Echtzeit; Handy-Ansicht nicht geprüft.
+- Die Übersicht zeigt je Person genau eine Rolle statt zusammengeführter Bausteine; eigene Ansichten für Chefpilot, Schriftführer und Obmann fehlen.
+- Alle Mails stehen unter „Shop und Mails“ statt in einem eigenen Bereich.

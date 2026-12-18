@@ -1,30 +1,79 @@
-# Recherche `[Recherche]`
+# Recherche
 
-Funde aus dem Internet, ungeprüft, keine Rechtsberatung. Nichts davon ist beschlossen; was daraus folgt, steht als `[Offen]` oder `[Vorschlag]` im jeweiligen Thema.
+Grundlage für Entscheidungen in den Themen. Stand der Quellen beim Lesen, keine Rechts- oder Steuerberatung. Was mit „nicht belegt“ markiert ist, stammt aus Fachwissen ohne gelesene Quelle.
 
-## Vergleichbare Produkte
+## Vergleichsprodukte
 
-Herstellerseiten von Burble und Vereinsflieger ließen sich nicht abrufen; die Angaben stammen aus Artikeln, App-Beschreibungen und einer Händler-PDF.
+### Icarus Manifest (Dropzone-Software, [icarus-manifest.de](https://icarus-manifest.de/))
 
-- **Burble** (kommerziell, rund 130 Dropzones): Buchung, Empfang, Manifest und Berichte aus einer Datenbank. App: Check-in, Selbst-Manifest, Load-Organizing, Transaktionsverlauf, Einzahlen vom Handy, elektronisches Logbuch, Notruf mit GPS bei Außenlandung. Quellen: [Skydivemag](https://www.skydivemag.com/new/2017-01-06-burble-burble-no-toil-nor-trouble/), [App Store](https://apps.apple.com/app/id835467501), [Parachutist](https://parachutist.com/Article/burble-and-sigma-to-integrate)
-- **Skyproc** (offen, [GitHub-Wiki](https://github-wiki-see.page/m/skygeek/skyproc/wiki/Introduction)): Manifest-Zugang nur mit zeitlich begrenzter Freigabe („Clearance“), die zeigt, wer am Platz ist; Preisprofile mit Ausnahmen pro Mitglied; Boarding-Anzeige auf zweitem Bildschirm oder Ausdruck; läuft offline lokal; Berichte aus archivierten Loads.
-- **Vereinsflieger** (DACH): rollenbasierte Rechte, Flugbuch mit Offline-Erfassung und späterem Abgleich. Quelle: [Händler-PDF 2023](https://lam.akaflieg.tu-darmstadt.de/hyperkitty/list/anwaerter@akaflieg.tu-darmstadt.de/message/SMFWSFR66TFSWLXHWR7LDXTHD2GW6ACM/attachment/4/01_vereinsflieger2023-04D.pdf). Zu Abrechnung und Buchhaltung nichts Belastbares gefunden.
-- **Vereinssoftware allgemein:** Beiträge errechnen, Rechnung, SEPA-Lastschrift (braucht Mandat), Mahnwesen, Kontoauszug per SEPA-Schnittstelle abrufen und mit offenen Rechnungen abgleichen. Quellen: [LSB Sachsen-Anhalt](https://lsb-sachsen-anhalt.vibss.de/vereinsmanagement/vereinsfuehrung/verwaltung-organisation-planung/verwaltung/mitgliederverwaltung-im-verein?type=123), [VereinOnline-Leitfaden](https://www.VereinOnline.org/VereinOnline_Leitfaden_Buchhaltung.pdf)
-- **Open-Source-Buchhaltung** (Firefly III, ERPNext, Odoo): keine belastbaren Angaben zu Regeln oder Belegabgleich gefunden.
+| Was es kann | Was FlightHub daraus übernimmt |
+|---|---|
+| Gast bucht online Tag und Zeit, das Manifest bestätigt und setzt ihn später auf einen Load | Zeitfenster mit vorläufiger Zuordnung, drei Buchungsmodi ([06](themen/06-manifest.md)) |
+| Bildschirm am Platz mit Loads, Countdown, Stand live | Anzeige für den Platz ([06](themen/06-manifest.md)) |
+| Springer sehen Konto, Sprünge und Belege in einer Web-App ohne App-Store und checken sich selbst ein | Eine Anwendung für alle Geräte, Selbst-Check-in ([01](themen/01-grundlagen.md), [06](themen/06-manifest.md)) |
+| Vertrag aus Vorlage, online unterschrieben, PDF in der Akte | Beförderungsvertrag mit Siegel ([06](themen/06-manifest.md)) |
+| Rechnungen mit lückenlosem Nummernkreis, nach Ausstellung gesperrt, Storno, E-Rechnung | Ausgangsrechnungen ([08](themen/08-finanzen.md)) |
+| Kassenbuch mit gesperrten Einträgen, Tagesabschluss nach Bar, Karte, Konto | Kassabuch, Tagesabschluss ([06](themen/06-manifest.md), [08](themen/08-finanzen.md)) |
+| Gutscheinshop mit Stripe, Gutschein als PDF | Shop ([07](themen/07-tickets-shop.md)) |
 
-## Belegprinzip und Vereinsrecht (Österreich)
+Nicht übernommen: Vergütungskonten für Tandem-Master, Dienstplan für Angestellte, Rigging-Verwaltung, Ausbildungsakten für Springer.
 
-- **Belegprinzip:** § 131 BAO verlangt, dass jeder Geschäftsfall von der Entstehung bis zur Abwicklung verfolgbar ist, Bareingänge und -ausgänge täglich einzeln festgehalten und Änderungen protokolliert werden; § 132 BAO: 7 Jahre Aufbewahrung, digital zulässig. Bei Einnahmen ist der Ausgangsbeleg (Gutschein, Ticket, Rechnung, Beitragsvorschreibung, Einzahlungsbestätigung) der Beleg, bei Bankzinsen und Spesen der Kontoauszug. Eine Norm „Belegsumme exakt gleich Zahlung“ gibt es nicht; nachvollziehbar wird es mit begründeten Differenzposten (Skonto, Spesen, Rundung). Eigenbeleg nur, wenn kein Fremdbeleg zu bekommen ist; zwei Unterschriften sind Praxis, nicht Pflicht. Quellen: [§ 131 BAO](https://www.jusline.at/gesetz/bao/paragraf/131), [§ 132 BAO](https://www.jusline.at/gesetz/bao/paragraf/132), [USP Belegnachweis](https://www.usp.gv.at/steuern-finanzen/steuerliche-gewinnermittlung/weitere-informationen-zur-steuerlichen-gewinnermittlung/betriebseinnahmen-und-ausgaben/belegnachweis.html), [BMF Vereine und Registrierkassen](https://bmf.gv.at/themen/steuern/spenden-gemeinnuetzigkeit/haeufig-gestellte-fragen-zu-vereinen-gemeinn%C3%BCtzigkeit-und-registrierkassenpflicht.html), [WKO Gutscheine](https://www.wko.at/steuern/umsatzsteuerliche-behandlung-von-gutscheinen).
-- **§ 21 Vereinsgesetz:** Einnahmen-Ausgaben-Rechnung samt Vermögensübersicht innerhalb von fünf Monaten nach dem Rechnungsjahr, laufende Aufzeichnung aller Einnahmen und Ausgaben, zwei Rechnungsprüfer. Empfohlen: Kassabuch mit Belegnummer ohne nachträgliche Änderung. Aufbewahrung meist sieben Jahre, Quellen widersprechen sich. Quellen: [Jusline § 21](https://www.jusline.at/gesetz/verg/paragraf/21.pdf), [Forum Media](https://www.forum-media.at/gesellschaftsrecht/Vorschriften/Vereinsgesetz-2002/4.-Abschnitt/21.-Rechnungslegung).
-- **Fragen an die Steuerberatung:** Tandem-Gäste mit Barzahlung am Sprungtag: unentbehrlicher Hilfsbetrieb (keine Beleg- und Registrierkassenpflicht) oder entbehrlicher Betrieb (Belegerteilungspflicht ab dem ersten Barumsatz, Registrierkasse ab 15.000 € Umsatz und 7.500 € bar)? Gutschein als Einzweckgutschein (Steuer bei Ausstellung) oder Mehrzweckgutschein, Umsatzsteuerpflicht des Vereins? Spendenbestätigung nur bei Spendenbegünstigung (seit 2024 auch Sport möglich).
+### Vereinsplaner (Vereinssoftware aus Österreich, [vereinsplaner.at](https://vereinsplaner.at/funktionsubersicht))
 
-## SEPA-Lastschrift: Folgen außerhalb der Programmierung
+| Was es kann | Was FlightHub daraus übernimmt |
+|---|---|
+| Bankschnittstelle mit laufendem Abgleich, Buchung direkt mit Rechnung verknüpft ([Finanzverwaltung](https://vereinsplaner.at/f/finanzverwaltung-fuer-vereine)) | Bankabgleich mit Vorschlägen ([08](themen/08-finanzen.md)) |
+| Zweckbetrieb und wirtschaftlichen Betrieb getrennt abbilden, wählbarer Kontenplan (z. B. SKR42) | Steuerbereich je Kostenstelle, Länderprofil ([08](themen/08-finanzen.md), [09](themen/09-vereinseinstellungen.md)) |
+| E-Rechnungen erstellen und auslesen, Beleg per Foto | Belege, Ausgangsrechnungen ([08](themen/08-finanzen.md)) |
+| Beiträge automatisch einziehen, abgelehnte Zahlungen sichtbar ([Beitragseinzug](https://vereinsplaner.at/f/automatischer-mitgliedsbeitragseinzug-fuer-vereine)) | Lastschrift als Modul, Rücklastschriften ([08](themen/08-finanzen.md)) |
+| Beitrittsformular als Baukasten, Datenimport beim Umstieg | Formular-Editor, Import ([03](themen/03-mitglieder.md)) |
 
-Allgemeine Eckpunkte; die Bedingungen legt die eigene Bank fest.
+Nicht übernommen: Chat, Umfragen, News, Geräteverleih, Spendenbescheinigungen.
 
-- Vereinbarung mit der Bank für Basis-Lastschriften (Prüfung des Vereins, Entgelte pro Einzug und Rücklastschrift, Einreichfristen).
-- Gläubiger-Identifikationsnummer des Vereins.
-- Mandat jedes Mitglieds (unterschrieben, aufbewahren, IBAN erfassen); denkbar als Zusatzfeld im Aufnahmeantrag mit PDF-Ablage.
-- Vorab-Information vor jedem Einzug (die Rechnung kann das erfüllen, Frist meist 14 Tage).
-- Rücklastschriften: bei autorisierten Einzügen innerhalb von 8 Wochen möglich; kostet Gebühren und braucht einen Ablauf in der Software.
-- Die Software erzeugt eine Datei, die der Kassier im Online-Banking freigibt (Vier-Augen-Prinzip möglich).
+## Gutscheine
+
+- **Österreich:** Bezahlte Gutscheine ohne Befristung gelten 30 Jahre. Eine Befristung auf drei Jahre oder weniger in allgemeinen Bedingungen ist unzulässig; anerkannt wurde ein Modell mit einem Jahr Gültigkeit und danach drei Jahren Umtausch oder Auszahlung ([WKO](https://www.wko.at/vertragsrecht/gutscheine-befristung), [OGH](https://www.ogh.gv.at/entscheidungen/entscheidungen-ogh/thermengutscheine-verfallen-nicht-schon-nach-zwei-jahren/)).
+- **Deutschland:** Verjährung drei Jahre ab Ende des Kaufjahrs. Kürzere Fristen von einem Jahr sind unwirksam; danach bleibt ein Anspruch auf den Wert abzüglich entgangenem Gewinn ([Verbraucherzentrale](https://www.verbraucherzentrale.de/wissen/vertraege-reklamation/kundenrechte/gutscheine-als-geschenk-so-lange-sind-sie-gueltig-13861)).
+- **Folgerung:** Ein automatischer Verfall ist riskant. Daher verfällt in FlightHub nichts von selbst; nach dem Ablauf entscheidet der Verein aus Kulanz, mit oder ohne Aufzahlung. Besteht ein Gast in der gesetzlichen Frist auf Einlösung, kann er im Recht sein. Eine Quelle, die die Aufzahlung bestätigt, wurde nicht gefunden.
+- **Keine Barablöse:** Zum Ausschluss wurde keine eigene Quelle gelesen. Solange der Wert nicht verfällt, ist er gut vertretbar. Wird ein Gutschein dagegen kurz befristet, verlangen die genannten Quellen Umtausch oder Auszahlung. Der Widerruf bleibt in jedem Fall.
+- **Widerruf:** 14 Tage bei Verkauf im Internet, auch für online gebuchte Leistungen vor Ort ([WKO](https://www.wko.at/internetrecht/ruecktrittsrecht-bei-dienstleistungen-im-internet)). Ausgenommen sind Freizeitleistungen mit bestimmtem Zeitpunkt oder Zeitraum ([§ 18 Abs 1 Z 10 FAGG](https://www.jusline.at/gesetz/fagg/paragraf/18)): Tickets ja, Gutscheine nein. In Deutschland ist ein Widerrufsbutton im Shop seit Juni 2026 Pflicht, in Österreich ist die Umsetzung im Gang.
+- **Rücklage:** Bezahlte Gutscheine sind eine Verbindlichkeit. Ein Finanzamt hat den Ansatz alter Gutscheine nach der tatsächlichen Einlösequote gekürzt ([Forvis Mazars](https://www.forvismazars.com/at/de/insights/blog-beitraege/kauf-und-geschenkgutscheine)). Eine Pflicht, den vollen Betrag als Geld vorzuhalten, wurde nicht gefunden; daher zwei Zahlen: Verbindlichkeit und Durchführungsreserve.
+- **Umsatzsteuer:** Einzweckgutschein bei Ausgabe, Mehrzweckgutschein bei Einlösung ([WKO](https://www.wko.at/steuern/umsatzsteuerliche-behandlung-von-gutscheinen)).
+
+## Steuern und Aufzeichnung
+
+### Österreich
+
+- **Bereiche gemeinnütziger Vereine** ([BMF](https://www.bmf.gv.at/themen/steuern/spenden-gemeinnuetzigkeit/haeufig-gestellte-fragen-zu-vereinen-gemeinnuetzigkeit-und-registrierkassenpflicht.html)): unentbehrlicher Hilfsbetrieb (steuerfrei, Erleichterungen bei Einzelaufzeichnung, Registrierkasse und Beleg), entbehrlicher Hilfsbetrieb (steuerpflichtig mit Freibetrag 10.000 € im Jahr), begünstigungsschädlicher Betrieb (bis 100.000 € Umsatz im Jahr unschädlich). Umsatzsteuer: in den Hilfsbetrieben in der Regel keine, dann auch kein Vorsteuerabzug.
+- **Registrierkasse** ab 15.000 € Jahresumsatz und 7.500 € Barumsatz, je wirtschaftlichem Betrieb gerechnet. Karte am Platz zählt als Barumsatz, Online-Zahlung und Überweisung nicht ([WKO](https://www.wko.at/steuern/registrierkassen-belegerteilungspflicht)).
+- **Belege:** Jeder Geschäftsfall ist nachvollziehbar, Änderungen sind protokolliert, Aufbewahrung sieben Jahre ([§ 131](https://www.jusline.at/gesetz/bao/paragraf/131), [§ 132 BAO](https://www.jusline.at/gesetz/bao/paragraf/132)). Eigenbeleg nur, wenn kein Fremdbeleg zu bekommen ist ([USP](https://www.usp.gv.at/steuern-finanzen/steuerliche-gewinnermittlung/weitere-informationen-zur-steuerlichen-gewinnermittlung/betriebseinnahmen-und-ausgaben/belegnachweis.html)); zwei Unterschriften sind Praxis, keine Pflicht.
+- **Rechnungslegung:** Einnahmen-Ausgaben-Rechnung samt Vermögensübersicht binnen fünf Monaten, zwei Rechnungsprüfer ([§ 21 Vereinsgesetz](https://www.jusline.at/gesetz/verg/paragraf/21.pdf)).
+
+### Deutschland
+
+- Gemeinnützige Vereine müssen Mittel grundsätzlich zeitnah verwenden; Rücklagen sind in bestimmtem Umfang erlaubt ([§ 62 AO](https://ao.bundesfinanzministerium.de/ao/2025/Abgabenordnung/Zweiter-Teil/Dritter-Abschnitt/Paragraf-62/inhalt.html)).
+- **Kasse:** Eine elektronische Kasse ist nicht Pflicht. Wer eine nutzt, braucht eine technische Sicherheitseinrichtung (TSE) und gibt Belege aus; Software ohne Kassenfunktion fällt nicht darunter ([BMF](https://www.bundesfinanzministerium.de/Content/DE/FAQ/FAQ-steuergerechtigkeit-belegpflicht.html)). **Vor einem Einsatz in Deutschland klären**, ob die Barerfassung in FlightHub als Kassenfunktion gilt.
+- **E-Rechnung** (Pflicht zum Empfang zwischen Unternehmen seit 2025, zum Ausstellen gestaffelt ab 2027; Angabe von [Icarus](https://icarus-manifest.de/)).
+- Aufbewahrung: Bücher und Abschlüsse zehn Jahre, Buchungsbelege acht (§ 147 AO, nicht belegt).
+
+## Zahlungsverkehr
+
+- **Stripe** erstellt auf Wunsch Rechnungen ([Doku](https://docs.stripe.com/payments/checkout/receipts)), aber nur für eigene Zahlungen. Damit Bar, Überweisung und Online denselben Nummernkreis haben, stellt FlightHub alle Belege selbst aus. Der Auszahlungsbericht ordnet jede Auszahlung ihren Zahlungen und Gebühren zu ([Doku](https://docs.stripe.com/reports/payout-reconciliation)).
+- **SEPA-Lastschrift** braucht außerhalb der Software: Vereinbarung mit der Bank, Gläubiger-Identifikationsnummer, Mandat je Mitglied (Referenz höchstens 35 Zeichen), Vorabinformation (14 Tage, wenn nichts anderes vereinbart). Autorisierte Einzüge sind acht Wochen rückholbar (nicht belegt).
+- **Mahnung in Österreich:** Verzugszinsen 4 % im Jahr, Mahnspesen nur soweit notwendig und angemessen, bei Verbrauchern nur tatsächliche Kosten (WKO, § 1333 ABGB).
+
+## Unterschrift und Haftung
+
+- Eine gezeichnete Unterschrift am Tablet ist eine einfache elektronische Signatur mit begrenzter Beweiskraft. Eine Prüfsumme zeigt, dass ein Dokument unverändert ist; Siegel und Zeitstempel eines Vertrauensdienstes (eIDAS) machen das gegenüber Dritten belegbar. Daher die Kombination in [06](themen/06-manifest.md).
+- Ob ein Haftungsausschluss für Personenschäden gegenüber Tandem-Gästen wirksam ist, konnte nicht geklärt werden. Für Deutschland stellt der Fallschirmsportverband einen [Muster-Beförderungsvertrag](https://www.dfv.aero/downloads/Befo%CC%88rderungsvertrag.pdf) bereit. Wortlaut rechtlich prüfen lassen.
+
+## Annahmen des Vereins
+
+Grundlage der Vorbefüllung, nicht durch eine Steuerberatung bestätigt:
+
+- Tandemsprünge sind ein Hilfsbetrieb und kein wirtschaftlicher Betrieb, weil sie den Sport finanzieren.
+- Springen dürfen nur Mitglieder, auch bei Schnupper- und Tandemsprüngen.
+- Der Verein ist nicht umsatzsteuerpflichtig.
+- Für Guthaben von Mitgliedern ist keine Grenze bekannt.
+
+**Bei der nächsten Steuerberatung klären:** ob Tandem ein *unentbehrlicher* oder ein *entbehrlicher* Hilfsbetrieb ist. Davon hängen Freibetrag, Beleg- und Registrierkassenpflicht ab. Dass Einnahmen den Sport finanzieren, spricht für sich allein eher für *entbehrlich* (nicht belegt). Spätestens wenn FlightHub vor einer Grenze warnt, ist die Frage fällig.

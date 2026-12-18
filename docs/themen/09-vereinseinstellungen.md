@@ -1,36 +1,43 @@
 # 09 · Vereinseinstellungen und Module
 
-Was den ganzen Verein betrifft: Vereinsdaten, Module, Betriebsarten. Persönliche Einstellungen sind davon getrennt.
+## Spezifikation
 
-## Im Mock-up
+- Einstellungen des Vereins sind von den persönlichen (Profil, Passwort, Geräte) getrennt und brauchen ein eigenes, sensibles Recht. Jede Änderung wird protokolliert.
 
-- **Schalter, die den ganzen Verein betreffen, gehören nicht zu den persönlichen Einstellungen.** Eigener Bereich „Vereinseinstellungen“ (`settings.edit.system`) mit Reitern Vereinsdaten, Betriebsarten, Module. `[Entwurf]` für den Aufbau.
-- **Persönliche Einstellungen:** Profil, Passwort und Sicherheit, Geräte.
-- **Vereinsdaten** zentral (Logo, Name, Adresse, Kontakt, IBAN, Akzentfarbe); eine Änderung fragt nach neuen Formularversionen (siehe [Mitglieder](03-mitglieder.md)).
-- **Betriebsarten:** siehe [AFP](05-afp.md).
-- **Module Skydive und Charterbetrieb** je Verein ein- und ausschaltbar; **mindestens eines bleibt an** (der zuletzt eingeschaltete ist gesperrt). **Ausschalten blendet aus, löscht nichts**; vorher zeigt eine Seitenleiste, was verschwindet.
-  - *Skydive:* Manifest und Tandem-Check-in, Tickets und Gutscheine, Shop und Mails, Betriebsart Sprungbetrieb, Springergewicht der Flugzeuge, Sprungtage in den Reservierungen, Sprung-Teile der Übersicht.
-  - *Charterbetrieb:* Reservierungen, „Flug beginnen“, Betriebsarten Charter, Schulung und Privat, Reservierungen in der Übersicht.
-  - *Gemeinsam:* Flugzeuge, Mitglieder, Finanzen, Formulare, Bordbuch, Betriebsart Wartungsflug.
-  - Ausgeschaltet: Menüpunkte weg; Seiten und Links (auch Check-in- und Flugseiten) sagen „… ist für diesen Verein ausgeschaltet“ mit Knopf zu den Modulen; Betriebsarten des Betriebs werden nicht angeboten.
-- **AFP** als Block in den Modulen: ein/aus; solange an: Vorflugkontrolle mit Unterschrift und Nachweis-PDF, PDF per Mail an den Piloten, Reserve in Minuten. Ausgeschaltet: kein AFP-Knopf, kein „Mein Flug“, keine AFP-Marken, kein „Flug beginnen“; die Flugseite verweist aufs Bordbuch.
-- **Versionierung der Flugzeugdokumente** ein/aus: an bleibt beim Hochladen die alte Datei als frühere Version, aus ersetzt die neue die alte; Ausschalten blendet Versionen aus, löscht sie nicht.
-- Jede Änderung der Module braucht auf öffentlichen Geräten die Bestätigung (Step-up).
+### Bereiche
 
-## Noch nicht im Mock-up
+| Bereich | Inhalt |
+|---|---|
+| Vereinsdaten | Logo, Name, Adresse, Kontakt, ZVR- bzw. Registernummer, IBAN, Akzentfarbe |
+| Länderprofil | Österreich oder Deutschland (siehe unten) |
+| Module | was der Verein nutzt |
+| Betriebsarten | siehe [AFP und Betriebsarten](05-afp.md) |
+| Benachrichtigungen | siehe [Grundlagen](01-grundlagen.md) |
+| Sicherheit | siehe [Rechte, Anmeldung, Geräte](02-rechte-anmeldung.md) |
 
-- Funktionen und Rechte eines ausgeschalteten Bereichs (z. B. Tandem-Master, Manifest-Rechte) erscheinen noch in der Funktionsverwaltung und in Auswahllisten.
-- Mails ohne Skydive-Bezug haben bei ausgeschaltetem Skydive keinen Ort.
+Fachliche Einstellungen stehen beim jeweiligen Thema (Manifest, Finanzen, Mitgliedschaften, Katalog, Flugzeug).
 
-## Offen
+### Länderprofil
 
-- `[Offen]` Ob offene Sprungtage oder Reservierungen das Ausschalten verhindern oder nur warnen.
-- `[Offen]` Wohin Mails ohne Skydive-Bezug (Kontoauszug, AFP, Reservierung) gehören.
-- `[Vorschlag]` **Weitere Schalter** (nichts davon gebaut):
-  - *Skydive:* Tandem (Shop, Tickets, Check-in) und Sportspringer getrennt.
-  - *Charterbetrieb:* Schulung (Flugschüler, Instruktor, Ausbildungsnachweis), Standby-Liste, längste Reservierungsdauer und Vorlaufzeit.
-  - *Finanzen:* Beitragslauf, Bankanbindung mit KI-Zuordnung, Belege; Kostenstellen je Betrieb vorbelegen.
-  - *Mitglieder:* Online-Anträge ein/aus.
-  - *Mails:* Hauptschalter und Erinnerungen.
-  - *Sicherheit:* Fristen für öffentliche Geräte, QR-Anmeldung ein/aus.
-  - *Sprache:* Englisch ein/aus.
+Setzt passende Vorgaben, die der Verein ändern kann: Steuerbereiche und Kontenplan, gesetzliche Fristen für Gutscheine, Aufbewahrungsfrist, Frist für den Jahresabschluss, Verzugszinsen, Format für die Steuerberatung, Pflichtangaben auf Rechnungen. Gesetzliche Grenzwerte sind Daten mit Gültigkeitsdatum, nicht im Code.
+
+### Module
+
+| Modul | Enthält | Teile einzeln schaltbar |
+|---|---|---|
+| **Sprungbetrieb** | Manifest, Betriebsart Sprungbetrieb | Sportspringer, Tandem; bei Tandem zusätzlich Ticketverkauf und Gutscheinverkauf im Shop |
+| **Charterbetrieb** | Reservierungen durch Mitglieder, Betriebsarten Charter und Privat | Schulung |
+| **AFP** | Flugvorbereitung mit Freigabe | Unterschrift und PDF |
+| **Online-Anträge** | öffentliche Antragsseite | |
+| **Umsatzsteuer** | Steuersätze, Vorsteuer, Auswertung | |
+| **SEPA-Lastschrift** (nach der ersten Version) | Mandate, Einzug | |
+| **Dokumentversionen** | frühere Dateien der Flugzeugdokumente bleiben beim Hochladen erhalten | |
+
+- Immer vorhanden: Mitglieder, Flugzeuge, Bordbuch, Formulare, Finanzen. Sprungbetrieb oder Charterbetrieb muss aktiv sein.
+- **Ausschalten blendet aus und löscht nichts:** Menüs, Seiten, Mails, Funktionen, Rechte und Auswahlwerte des Moduls verschwinden; nach dem Einschalten ist alles wieder da. Historische Daten bleiben in Auswertungen und Akten sichtbar.
+- **Ausschalten geht nur, wenn nichts offen ist.** Offene Sprungtage, künftige Reservierungen, unverrechnete Flüge oder verkaufte, nicht geflogene Tickets und Gutscheine verhindern es; die Seite nennt sie mit Link. Beim Gutscheinverkauf selbst genügt es, den Verkauf zu stoppen: offene Gutscheine bleiben einlösbar.
+
+## Stand Mock-up
+
+- Länderprofil, Benachrichtigungen und Sicherheit fehlen; Sprungbetrieb (dort „Skydive“) ist nicht in Tandem und Sportspringer geteilt; Schulung, Online-Anträge, Umsatzsteuer und SEPA sind keine Schalter.
+- Ausschalten geht trotz offener Vorgänge; Funktionen und Rechte des Moduls bleiben sichtbar.
