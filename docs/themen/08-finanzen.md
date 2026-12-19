@@ -39,7 +39,7 @@
 - **Beleg erfassen** durch Datei, Foto, Scan mit dem Handy oder Mail an die Belegadresse des Vereins. Ein Sprachmodell liest Lieferant, Nummer, Datum, Fälligkeit, Betrag, Steuer und IBAN vor; die Person bestätigt. E-Rechnungen (XRechnung, ZUGFeRD) werden ohne Lesen übernommen. Mögliche Doppelte werden gemeldet.
 - **Verknüpfen in beide Richtungen:** eine Buchung mit mehreren Rechnungen (Sammellastschrift), eine Rechnung mit mehreren Zahlungen (Teilzahlung). Gutschriften zählen negativ.
 - **Differenzposten** für begründete Abweichungen: Skonto, Bankspesen, Rundung (bis 1 €, einstellbar).
-- **Was als Beleg gilt:** Ausgang: Rechnung des Lieferanten. Eingang: eigene Rechnung, Vorschreibung oder Einzahlungsbestätigung. Bankzinsen, Bankspesen und Spenden: der Kontoauszug. Umbuchung: die Gegenbuchung.
+- **Was als Beleg gilt:** Ausgang: Rechnung des Lieferanten, bei Auszahlungen an Mitglieder der Auszahlungsbeleg. Eingang: eigene Rechnung, Vorschreibung oder Einzahlungsbestätigung. Bankzinsen, Bankspesen und Spenden: der Kontoauszug. Umbuchung: die Gegenbuchung.
 - **Eigenbeleg**, wenn kein Beleg zu bekommen ist: Grund, Empfänger, Zweck, Betrag, Unterschrift des Erfassers und Gegenzeichnung durch eine zweite berechtigte Person. Er bleibt für die Rechnungsprüfer als eigene Gruppe sichtbar.
 - Belege sind durchsuchbar und werden über die gesetzliche Frist aufbewahrt (Standard 7 Jahre AT, 10 Jahre DE, einstellbar).
 
@@ -159,7 +159,7 @@ Laufende Kredite des Vereins (Bank oder andere Geldgeber) sind einfach abgebilde
 |---|---|---|
 | Buchungen | Geldkonten, Zuordnen, Aufteilen, Regeln, Vorschläge, Umbuchung | Buchungsnummer, Stripe- und Kartenkonto, Storno als einzige Korrektur nach Freigabe |
 | Belege | Erfassen, mehrere Rechnungen je Buchung, Differenzposten, Eigenbeleg mit zwei Unterschriften | Teilzahlung, E-Rechnung |
-| Eingangsrechnungen | Liste, Lieferanten, wiederkehrend, Auswertung | Fälligkeit, Prüfung gegen das Bordbuch |
+| Eingangsrechnungen | Liste, Lieferanten, wiederkehrend, Auswertung | teilweise bezahlt, strittig, Prüfung gegen das Bordbuch |
 | Ausgangsrechnungen | Beleg an eine Zahlung hängen | schreiben, Nummernkreis, Kunden, Storno |
 | Betriebskonten | Einzahlen, Auszahlen, Monatsrechnung, Auszug | Ertrag je Belastung, Referenz je Konto |
 | Auslagen | Einreichen, Prüfen, Gutschreiben | Rückfrage, Erstattung ohne Betriebskonto, Storno |

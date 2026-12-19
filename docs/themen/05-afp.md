@@ -23,7 +23,7 @@ Fünf Schritte, vor und zurück möglich, am Tablet oder Handy im Flugzeug bedie
 - Der Pilot bestätigt die Vorflugkontrolle und die Richtigkeit der Angaben nach AFM/POH und unterschreibt. Off-block geht erst nach der Freigabe.
 - Mit der Freigabe entsteht ein **unveränderliches PDF** als Nachweis für Kontrollen: schlichter Briefkopf, Beladung, Prüfung der Gewichte, Momente, Diagramm, Treibstoff, Endurance, Bestätigung, Unterschrift. Es wird abgelegt, ist jederzeit abrufbar und geht optional per Mail an den Piloten.
 - **Jede Änderung danach** (Beladung, Pilot, auch eine neue Betankung) hebt die Freigabe auf und verlangt eine neue Freigabe mit neuem PDF. Das alte bleibt als ersetzt abgelegt.
-- **Außerhalb der Grenzen** keine Freigabe. Fehlen dem Flugzeug die Daten für Masse und Schwerpunkt, darf der Pilot fliegen, wenn er bestätigt, den Nachweis selbst zu führen; dann entsteht kein PDF.
+- **Außerhalb der Grenzen** keine Freigabe. Fehlen dem Flugzeug die Daten für Masse und Schwerpunkt, darf der Pilot fliegen, wenn er bestätigt, den Nachweis selbst zu führen; dann entsteht kein PDF. Die Endurance wird auch dann geprüft.
 
 ### Zusammenspiel mit dem Manifest
 
@@ -34,7 +34,7 @@ Fünf Schritte, vor und zurück möglich, am Tablet oder Handy im Flugzeug bedie
 
 ### Konfiguration
 
-Je Verein: AFP ein/aus, Unterschrift und PDF ein/aus, PDF per Mail ein/aus, Reserve in Minuten, Erinnerungsmail vor dem Flug (Standard aus, Zeitpunkt einstellbar). Ohne AFP trägt der Pilot Flüge im Bordbuch ein, und das Manifest führt den Flugstatus.
+Je Verein: AFP ein/aus, Unterschrift und PDF ein/aus (ohne beides genügt für die Freigabe die Bestätigung des Piloten; die Prüfungen gelten immer), PDF per Mail ein/aus, Reserve in Minuten, Erinnerungsmail vor dem Flug (Standard aus, Zeitpunkt einstellbar). Ohne AFP trägt der Pilot Flüge im Bordbuch ein, und das Manifest führt den Flugstatus.
 
 **Offline:** Ein begonnener AFP funktioniert ohne Verbindung weiter und gleicht sich danach ab. Alle anderen Bereiche brauchen eine Verbindung.
 
@@ -50,5 +50,6 @@ Je Verein: AFP ein/aus, Unterschrift und PDF ein/aus, PDF per Mail ein/aus, Rese
 ## Stand Mock-up
 
 - Eine Änderung nach der Freigabe erzeugt keinen neuen AFP. Alternate lässt 0 Minuten zu. Betanken geht im AFP auch nach dem Flug.
+- Fehlen die Daten für Masse und Schwerpunkt, geht die Freigabe noch trotz zu geringer Endurance.
 - Preise werden bei den Betriebsarten gepflegt, beim Flugzeug nur angezeigt; kein Startdatum in der Zukunft; Löschen statt Archivieren.
 - Offline, Echtzeit und die Erinnerungsmail fehlen.

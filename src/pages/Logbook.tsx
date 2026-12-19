@@ -146,9 +146,9 @@ export default function Logbook() {
       </Card>
 
       {canCharge && <BillingBar flights={pickedFlights} onClear={() => setPicked([])} onReview={() => setCharging(true)} />}
-      {charging && <ChargeDrawer flights={pickedFlights} onClose={() => setCharging(false)} onDone={(n) => { setPicked([]); setSaved(`${n} ${n === 1 ? 'Flug' : 'Flüge'} verrechnet. Betriebskonten und Kostenstellen sind gebucht.`) }} />}
+      {charging && <ChargeDrawer flights={pickedFlights} onClose={() => setCharging(false)} onDone={(n) => { setPicked([]); setSaved(`${n} ${n === 1 ? 'Flug' : 'Flüge'} verrechnet.`) }} />}
       <Drawer open={!!open} title={open ? `Eintrag ${open.date} · ${open.aircraft}` : ''} onClose={() => { setOpen(null); setEditing(false) }}
-        footer={open && canCharge && openFlight(open) ? <Button variant="primary" size="lg" className="w-full" disabled={editing} onClick={() => { const f = flightOf(open)!; guarded('billing.flights.charge', () => { chargeFlights([f.id]); setPicked(picked.filter((id) => id !== f.id)); setSaved('1 Flug verrechnet. Betriebskonten und Kostenstellen sind gebucht.') }); setOpen(null) }}>{eur(flightOf(open)!.amount)} verrechnen</Button> : undefined}>
+        footer={open && canCharge && openFlight(open) ? <Button variant="primary" size="lg" className="w-full" disabled={editing} onClick={() => { const f = flightOf(open)!; guarded('billing.flights.charge', () => { chargeFlights([f.id]); setPicked(picked.filter((id) => id !== f.id)); setSaved('1 Flug verrechnet.') }); setOpen(null) }}>{eur(flightOf(open)!.amount)} verrechnen</Button> : undefined}>
         {open && <Detail e={open} counter={counter.get(open.id) ?? 0} flight={flightOf(open)} onEditing={setEditing} />}
       </Drawer>
       {late && entries.find((x) => x.id === late.id)?.[late.key] && <LateReceipt key={`${late.id}${late.key}`} entry={entries.find((x) => x.id === late.id)!} which={late.key} onClose={() => setLate(null)} onDone={(sup) => { const e = entries.find((x) => x.id === late.id)!; const old = e[late.key]?.amount; patchEntry(late.id, { [late.key]: sup }); if (late.key === 'fuel' && old !== undefined && sup.amount !== old) setRestFuel(e.aircraft, Math.max(0, Math.round(((restFuel[e.aircraft] ?? 0) + sup.amount - old) * 10) / 10)); setLate(null) }} />}

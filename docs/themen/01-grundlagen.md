@@ -40,7 +40,7 @@ Ein Baustein für jede Stelle, an der ein Mitglied gewählt wird. Die aufrufende
 - Suche ab dem ersten Zeichen nach Vor- und Nachname in beliebiger Reihenfolge und nach Funktion, ohne Rücksicht auf Groß-/Kleinschreibung und Umlaute.
 - Wer nicht wählbar ist, erscheint nur, wenn der Grund hilft (z. B. „Medical abgelaufen“), dann grau mit Grund. Ablaufende Pflichtdokumente zeigen eine Warnung.
 - Mit Tastatur und Touch bedienbar; am Handy bildschirmfüllend.
-- Gesperrte und ausgetretene Mitglieder sind nie wählbar.
+- Gesperrte und ausgetretene Mitglieder sind nie wählbar. Ausnahme: Beim Ausgleich eines bestehenden Betriebskontos (Zahlung zuordnen, Guthaben auszahlen) sind auch ausgetretene wählbar.
 
 ### Übersicht (Dashboard)
 

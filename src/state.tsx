@@ -2,7 +2,7 @@ import { DEFAULT_CATALOG, DEFAULT_REVIVE, seedTickets, seedVouchers, type Catalo
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { initialCostCenters, members, registerMember, type Jumper, type Member } from './data'
 import { F, FUNCTIONS, permissionsFor, seedGrants, type Assignment, type FunctionDef, type Grants, type Permission } from './permissions'
-import { flightUmlage, useLedger, type InternalPosting, type Ledger, type PaymentEvent } from './pages/finance/ledger'
+import { flightUmlage, shareAmounts, useLedger, type InternalPosting, type Ledger, type PaymentEvent } from './pages/finance/ledger'
 import { payTicket, payVoucher } from './pages/tickets/payments'
 import { docStateOf, seedMemberDocs, type MemberDoc, type MemberDocView } from './pages/members/memberDocs'
 import { DEFAULT_MODULES, type ModulesConfig } from './modules'
@@ -326,7 +326,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       chargeFlights: (ids) => {
         for (const f of flights.filter((x) => ids.includes(x.id) && x.state === 'offen'))
         {
-          for (const s of f.split) if (s.memberId) ledger.charge(s.memberId, (f.amount * s.percent) / 100, `Flug ${f.date} ${f.aircraft}, ${f.minutes} min (${s.percent} %)`)
+          const shares = shareAmounts(f.amount, f.split.map((s) => s.percent))
+          for (const [i, s] of f.split.entries()) if (s.memberId) ledger.charge(s.memberId, shares[i], `Flug ${f.date} ${f.aircraft}, ${f.minutes} min (${s.percent} %)`)
           // Parts on cost centers are booked too (Umlage), never dropped: the Sparte carries its share, the aircraft keeps its full cost.
           const umlage = flightUmlage(f, ledger.costCenters, flightIso(f.date))
           if (umlage) ledger.postInternal(umlage)

@@ -34,4 +34,6 @@
 ## Stand Mock-up
 
 - Der Vorstand hat die fachlichen Rechte (Absetzpilot, Sportspringer, Tandem-Master) noch nicht als Standard; das Recht heißt dort „Sprungflüge fliegen“.
+- Zuweisungen lassen sich noch befristen (6 Monate, 1 Jahr, bis Datum).
+- Das Gewicht in der Mitgliederakte ist noch nach dem Namen der Funktion Pflicht, nicht nach dem Recht.
 - Einladung nur als Hinweis beim Anlegen; Fristen und QR-Anmeldung sind nicht einstellbar.

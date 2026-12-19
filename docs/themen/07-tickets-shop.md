@@ -103,7 +103,8 @@ Mails ohne Bezug zum Verkauf stehen im Bereich [Benachrichtigungen](01-grundlage
 
 ## Stand Mock-up
 
-- Gutscheine laufen nach 12 Monaten ab und werden gegen eine feste Gebühr oder einen Prozentsatz reaktiviert; Aufzahlung nach Preisdifferenz, Anfrage des Gasts und Ausbuchen fehlen. Reaktivierung bucht keinen Ertrag zurück.
+- Geänderte Preise und Gültigkeit gelten ab heute, ein Startdatum in der Zukunft fehlt.
+- Gutscheine laufen nach der Gültigkeit ihrer Art ab (Vorgabe 12 Monate) und werden gegen eine feste Gebühr oder einen Prozentsatz reaktiviert; Aufzahlung nach Preisdifferenz, Anfrage des Gasts und Ausbuchen fehlen. Reaktivierung bucht keinen Ertrag zurück.
 - Barzahlung ist nicht auf den heutigen Tag begrenzt; Kartenzahlung, Teilzahlung, Widerruf und Rechnung je Zahlung fehlen.
 - Verbindlichkeit, Durchführungsreserve und „frei verfügbar“ werden nirgends gezeigt.
 - Ticket- und Gutscheinverkauf sind nicht getrennt schaltbar; mehrere der Mails oben fehlen.

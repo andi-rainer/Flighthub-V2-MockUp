@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react'
 import { eur } from '../../data'
 import { TODAY_ISO, useApp } from '../../state'
 import { Badge, Card, Segmented, Stat } from '../../ui'
+import { shareAmounts } from './ledger'
 import { fuelStats, perLiter } from './parts'
 import { computeResults, resultYears, useExtras, type Budget, type CcResult } from './results'
 
@@ -27,7 +28,7 @@ export default function Result({ onOpenLines }: { onOpenLines: () => void }) {
   const plan = Object.values(Object.fromEntries(ledger.costCenters.map((c) => [c.id, budgetOf(year, c.id)]))).filter((b): b is Budget => !!b)
   const planResult = plan.length ? plan.reduce((n, b) => n + b.income - b.cost, 0) : null
   // The parts of flights charged to Betriebskonten: that income is not on any cost center yet. Parts on cost centers are in (Umlage).
-  const flown = flights.filter((f) => f.state === 'verrechnet' && year === current).reduce((n, f) => n + f.split.filter((x) => x.memberId).reduce((k, x) => k + Math.round(f.amount * x.percent) / 100, 0), 0)
+  const flown = flights.filter((f) => f.state === 'verrechnet' && year === current).reduce((n, f) => n + shareAmounts(f.amount, f.split.map((x) => x.percent)).reduce((k, share, i) => k + (f.split[i].memberId ? share : 0), 0), 0)
   const yearAgo = `${Number(current) - 1}${TODAY_ISO.slice(4)}`
   const fuel = fuelStats(ledger.receipts.filter((x) => x.date >= yearAgo))
   const groups = (['Sparte', 'Allgemein'] as const).map((kind) => ({ kind, rows: r.rows.filter((x) => x.cc.kind === kind) })).filter((g) => g.rows.length > 0)

@@ -10,11 +10,11 @@ import { field } from '../tickets/parts'
 import { fullName, refundOpen } from '../tickets/data'
 import { payTarget } from '../tickets/payments'
 import LineReceipts from './LineReceipts'
-import { dmOf, type Ledger } from './ledger'
+import { type Ledger } from './ledger'
 import { cents, confLabel, Dot, euros } from './parts'
 import { suggestionOf, useRules } from './ruleStore'
 import { counterCandidates } from './status'
-import { addMoneyDoc, DepositSplit, depositBlocked, recordDeposit } from './memberDocs'
+import { DepositSplit, depositBlocked, recordDeposit, recordPayouts } from './memberDocs'
 
 /** One part of the amount as it is edited: a target of its own. A line with one part books the whole amount. */
 interface Draft { key: number; amount: string; mode: 'konto' | 'buchung' | 'zahlung' | 'umbuchung'; memberId: string; /** Deposit above the cap (Obergrenze Guthaben): the treasurer's reason. */ overReason?: string; payCode: string; splits: Split[]; receiptId?: string; /** Transfer: the other own account and its counter booking ('' = create one). */ accountId: string; counterId: string }
@@ -84,18 +84,12 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
   const book = () => {
     if (transfer) ledger.bookTransferLine(line.id, transfer.accountId, transfer.counterId || undefined)
     else {
-      // The payout orders this line carries out, taken before booking marks them done.
-      const openOrders = ledger.payoutOrders.filter((o) => !o.lineId)
-      ledger.assign(line.id, build())
-      // Every deposit on a Betriebskonto gets its Einzahlungsbestätigung, linked to this bank line.
       const by = members.find((m) => m.id === persona.memberId)?.name ?? ''
+      const target = build()
+      recordPayouts([{ line, target }], ledger, by)
+      ledger.assign(line.id, target)
+      // Every deposit on a Betriebskonto gets its Einzahlungsbestätigung, linked to this bank line.
       if (line.amount > 0) for (const d of drafts.filter((x) => x.mode === 'konto')) recordDeposit({ memberId: d.memberId, amount: own(d) / 100, balance: balanceOf(d.memberId), via: 'bank', dateIso: line.date, lineId: line.id, reason: d.overReason, by })
-      // A transfer to a member is a payout: its Auszahlungsbeleg, with reason and IBAN of the payout order it carries out.
-      else for (const d of drafts.filter((x) => x.mode === 'konto')) {
-        const value = own(d) / 100
-        const order = openOrders.find((o) => o.memberId === d.memberId && Math.abs(o.amount - value) < 0.005)
-        addMoneyDoc({ kind: 'auszahlung', memberId: d.memberId, amount: value, dm: dmOf(line.date), lineId: line.id, before: balanceOf(d.memberId), after: Math.round((balanceOf(d.memberId) - value) * 100) / 100, reason: order?.reason ?? 'Überweisung', via: 'bank', iban: order?.iban, by: order?.by ?? by })
-      }
     }
     onClose()
   }

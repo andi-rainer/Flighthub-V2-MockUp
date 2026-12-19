@@ -98,17 +98,43 @@ export type { Released }
 export interface InternalPosting { id: string; /** ISO */ date: string; text: string; coding: Coding[]; source: { kind: 'flug'; flightId: string } }
 export const UMLAGE_COST = 'k-umlage'
 export const UMLAGE_INCOME = 'e-umlage'
+/** The shares of an amount by percent, in whole cents that add up to the amount: no cent is lost or made by rounding each share. */
+export function shareAmounts(amount: number, percents: number[]): number[] {
+  let sum = 0, before = 0
+  return percents.map((p) => {
+    sum += p
+    const upTo = Math.round(amount * sum)
+    const share = (upTo - before) / 100
+    before = upTo
+    return share
+  })
+}
 /** The Umlage of a charged flight: one coding pair per cost center part. Parts on Betriebskonten are charged there, not here. */
 export function flightUmlage(f: { id: string; date: string; aircraft: string; minutes: number; amount: number; split: { who: string; memberId?: string; costCenterId?: string; percent: number }[] }, costCenters: CostCenter[], iso: string): InternalPosting | null {
   const plane = costCenters.find((c) => c.name === f.aircraft)
-  const coding = f.split.filter((s) => !s.memberId).flatMap((s): Coding[] => {
+  const shares = shareAmounts(f.amount, f.split.map((s) => s.percent))
+  const coding = f.split.flatMap((s, i): Coding[] => {
+    if (s.memberId) return []
     // Older flights know the cost center only by its label "Kostenstelle <name>".
     const cc = costCenters.find((c) => (s.costCenterId ? c.id === s.costCenterId : `Kostenstelle ${c.name}` === s.who))
-    const share = Math.round(f.amount * s.percent) / 100
-    if (!cc || share <= 0) return []
+    const share = shares[i]
+    // An aircraft that pays its own flight gets no pair: the flight would only raise its operating cost.
+    if (!cc || share <= 0 || cc.id === plane?.id) return []
     return [{ costCenterId: cc.id, categoryId: UMLAGE_COST, amount: share }, ...(plane ? [{ costCenterId: plane.id, categoryId: UMLAGE_INCOME, amount: share }] : [])]
   })
   return coding.length ? { id: `ip-${f.id}`, date: iso, text: `Flug ${f.date} ${f.aircraft}, ${f.minutes} min`, coding, source: { kind: 'flug', flightId: f.id } } : null
+}
+
+/**
+ * The payout order an outgoing bank transfer carries out: same amount, and the bank text names the order (Verwendungszweck or the member).
+ * The amount alone is no evidence, and with two candidates none is taken. Cash never carries out an order.
+ */
+export function payoutOrderOf(line: BankLine, amount: number, orders: PayoutOrder[], accounts: MoneyAccount[], memberId?: string): PayoutOrder | undefined {
+  if (line.amount >= 0 || accounts.find((a) => a.id === line.accountId)?.kind === 'bar') return undefined
+  const text = line.text.toLowerCase()
+  const names = (o: PayoutOrder) => [o.ref, members.find((m) => m.id === o.memberId)?.name ?? ''].some((s) => s !== '' && text.includes(s.toLowerCase()))
+  const hits = orders.filter((o) => !o.lineId && (!memberId || o.memberId === memberId) && Math.abs(o.amount - Math.abs(amount)) < 0.005 && names(o))
+  return hits.length === 1 ? hits[0] : undefined
 }
 
 /** The cost center coding of an amount: a booking on cost centers codes it by percent, other targets code nothing. */
@@ -326,17 +352,12 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void, seedInternal: I
       return n
     })
     for (const c of credits) addHistory(c.memberId, { date: dmOf(c.line.date), text: `${c.amount < 0 ? 'Auszahlung per Überweisung' : 'Überweisung zugewiesen'}: ${c.line.text}`, amount: c.amount, source: { kind: 'bank', lineId: c.line.id } })
-    // An outgoing transfer to a member carries out an open payout order of the same amount.
+    // An outgoing transfer to a member carries out the open payout order it names; unrelated or ambiguous ones stay open.
     const paid = credits.filter((c) => c.amount < 0)
-    if (paid.length) setPayoutOrders((os) => {
-      const left = [...paid]
-      return os.map((o) => {
-        const k = o.lineId ? -1 : left.findIndex((c) => c.memberId === o.memberId && Math.abs(c.amount + o.amount) < 0.005)
-        if (k < 0) return o
-        const [c] = left.splice(k, 1)
-        return { ...o, lineId: c.line.id }
-      })
-    })
+    if (paid.length) setPayoutOrders((os) => paid.reduce((all, c) => {
+      const order = payoutOrderOf(c.line, c.amount, all, accounts, c.memberId)
+      return order ? all.map((o) => (o === order ? { ...o, lineId: c.line.id } : o)) : all
+    }, os))
     for (const p of work) {
       if (p.target.kind === 'zahlung') onPayment?.({ code: p.target.code, amount: p.amount, method: 'bank', date: dmOf(p.line.date), lineId: p.line.id, by: 'Finanzen' })
     }
@@ -534,6 +555,18 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void, seedInternal: I
         // The payout order this line carried out is open again (its credit reserved), unlike orders done by other lines.
         setPayoutOrders((os) => os.map((o) => (o.lineId === lineId && o.memberId === memberId ? { ...o, lineId: undefined } : o)))
         say(`Storno gebucht: ${eur(-e.amount)}, die Bankzeile ist wieder offen`)
+      } else if (src?.kind === 'bank' && src.lineId && done[src.lineId]?.kind === 'teilung') {
+        // Only this part is taken back: it becomes an open line of its own, the other parts keep their booking.
+        const lineId = src.lineId, t = done[lineId], line = lines.find((l) => l.id === lineId)
+        const k = t.kind === 'teilung' ? t.parts.findIndex((p) => p.target.kind === 'konto' && p.target.memberId === memberId && Math.abs(p.amount - Math.abs(e.amount)) < 0.005) : -1
+        if (t.kind !== 'teilung' || k < 0 || !line) return say(`Storno gebucht: ${eur(-e.amount)}`)
+        const left = t.parts.filter((_, i) => i !== k)
+        const rest = Math.round((line.amount - e.amount) * 100) / 100
+        setLines((ls) => ls.flatMap((l) => (l.id === lineId ? [{ ...l, amount: rest }, { ...l, id: newId('st'), amount: e.amount, suggestion: undefined }] : [l])))
+        setDone((d) => ({ ...d, [lineId]: left.length === 1 ? left[0].target : { kind: 'teilung', parts: left } }))
+        const order = payoutOrders.find((o) => o.lineId === lineId && o.memberId === memberId && Math.abs(o.amount + e.amount) < 0.005)
+        if (order) setPayoutOrders((os) => os.map((o) => (o.id === order.id ? { ...o, lineId: undefined } : o)))
+        say(`Storno gebucht: ${eur(-e.amount)}, dieser Teil der Bankzeile ist wieder offen`)
       } else say(`Storno gebucht: ${eur(-e.amount)}`)
     },
     remind: (ids, by) => {

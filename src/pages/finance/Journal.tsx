@@ -13,6 +13,7 @@ import AwaitingMoney from './AwaitingMoney'
 import { useDetail } from './Details'
 import { amountOk, codingOk, FilterBar, inRange, isFiltered, NO_FILTERS, textOk, type Filters } from './filters'
 import { DIFF_LABEL, type Coding, type Ledger } from './ledger'
+import { recordPayouts } from './memberDocs'
 import { cents, confLabel, Dot, SAFE } from './parts'
 import { ReceiptForm, useCountersign } from './ReceiptDialogs'
 import { RulesDrawer } from './Rules'
@@ -291,6 +292,7 @@ function ImportStatement({ ledger, account, onClose }: { ledger: Ledger; account
  * ("Ändern" opens it; once it is booked differently it leaves the list). A transfer between own accounts links (or creates) its counter booking.
  */
 function BulkConfirm({ items, ledger, onEdit, onClose }: { items: { line: BankLine; target: NonNullable<BankLine['suggestion']>['target'] }[]; ledger: Ledger; onEdit: (lineId: string) => void; onClose: () => void }) {
+  const { persona } = useApp()
   const [off, setOff] = useState<string[]>([])
   const picked = items.filter((i) => !off.includes(i.line.id))
   const toggle = (id: string) => setOff(off.includes(id) ? off.filter((x) => x !== id) : [...off, id])
@@ -304,6 +306,7 @@ function BulkConfirm({ items, ledger, onEdit, onClose }: { items: { line: BankLi
       if (counter) linked.add(counter)
       ledger.bookTransferLine(i.line.id, i.target.accountId, counter)
     }
+    recordPayouts(rest, ledger, members.find((m) => m.id === persona.memberId)?.name ?? '')
     if (rest.length > 0) ledger.assignMany(rest.map((i) => ({ lineId: i.line.id, target: i.target })))
     onClose()
   }

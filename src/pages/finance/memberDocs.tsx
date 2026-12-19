@@ -2,13 +2,13 @@ import clsx from 'clsx'
 import { FileCheck2, Plus, X } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
 import PrintFrame, { PRINT_PAGE } from '../../PrintFrame'
-import { CASH_ID, eur, members, type BankLine, type Member } from '../../data'
+import { CASH_ID, eur, members, type BankLine, type Member, type Target } from '../../data'
 import MemberPicker from '../../MemberPicker'
 import { TODAY_ISO, useApp } from '../../state'
 import { useSession } from '../../session/session'
 import { ActionPanel, Badge, Button, Drawer, field, Segmented } from '../../ui'
 import LetterHead, { LetterFoot } from '../members/LetterHead'
-import { dmOf, type Entry, type Ledger } from './ledger'
+import { dmOf, payoutOrderOf, type Entry, type Ledger } from './ledger'
 
 /**
  * [Entwurf] Documents of the money of a Betriebskonto that is not income: a deposit (Einzahlungsbestätigung for a transfer, Quittung for
@@ -81,11 +81,31 @@ export function docOfEntry(memberId: string, e: Entry, docs: MoneyDoc[] = store.
 export function docsOfLine(l: BankLine, ledger: Ledger, docs: MoneyDoc[] = store.docs): MoneyDoc[] {
   const t = ledger.done[l.id]
   const ids = !t ? [] : t.kind === 'konto' ? [t.memberId] : t.kind === 'teilung' ? t.parts.flatMap((p) => (p.target.kind === 'konto' ? [p.target.memberId] : [])) : []
-  return [...new Set(ids)].flatMap((id) => {
-    const e = (ledger.history[id] ?? []).find((x) => x.source?.lineId === l.id && !x.storno)
-    const d = e && docOfEntry(id, e, docs)
-    return d ? [d] : []
-  })
+  const found = [...new Set(ids)].flatMap((id) => (ledger.history[id] ?? []).filter((x) => x.source?.lineId === l.id && !x.storno && !x.reversed).flatMap((e) => docOfEntry(id, e, docs) ?? []))
+  return found.filter((d, i) => found.findIndex((x) => x.no === d.no) === i)
+}
+
+/**
+ * The Auszahlungsbelege of outgoing lines that go to Betriebskonten, one per member part, with reason and IBAN of the payout order the line
+ * carries out. Call it before the lines are booked: it needs the balances and the open orders as they were.
+ */
+export function recordPayouts(items: { line: BankLine; target: Target }[], ledger: Ledger, by: string) {
+  const balances: Record<string, number> = {}
+  let orders = ledger.payoutOrders
+  for (const { line, target } of items) {
+    if (line.amount >= 0) continue
+    const cash = ledger.accounts.find((a) => a.id === line.accountId)?.kind === 'bar'
+    for (const p of target.kind === 'teilung' ? target.parts : [{ amount: -line.amount, target }]) {
+      if (p.target.kind !== 'konto') continue
+      const { memberId } = p.target
+      const order = payoutOrderOf(line, p.amount, orders, ledger.accounts, memberId)
+      if (order) orders = orders.filter((o) => o !== order)
+      const before = balances[memberId] ?? ledger.balances[memberId] ?? 0
+      const after = Math.round((before - p.amount) * 100) / 100
+      balances[memberId] = after
+      addMoneyDoc({ kind: 'auszahlung', memberId, amount: p.amount, dm: dmOf(line.date), lineId: line.id, before, after, reason: order?.reason ?? (cash ? 'Barauszahlung' : 'Überweisung'), via: cash ? 'kassa' : 'bank', iban: order?.iban, by: order?.by ?? by })
+    }
+  }
 }
 
 /** [Entwurf] Number of the Monatsrechnung of one member and month: MR-2026-10-0042. */

@@ -89,7 +89,7 @@ export interface Voucher {
   /** A date only pencilled in: it does not take a place in a window. */
   wishDay?: string
   message?: string
-  /** Entered from an older system with its own code. */
+  /** Adopted: sold and paid outside FlightHub, with its own code. */
   legacy?: boolean
   cancelReason?: string; statusBeforeCancel?: VoucherStatus
   log: LogEntry[]
