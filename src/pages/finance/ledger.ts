@@ -564,9 +564,11 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void, seedInternal: I
         const lineId = src.lineId, t = done[lineId], line = lines.find((l) => l.id === lineId)
         const k = t.kind === 'teilung' ? t.parts.findIndex((p, i) => p.target.kind === 'konto' && p.target.memberId === memberId && Math.abs(p.amount - Math.abs(e.amount)) < 0.005 && (src.part === undefined || (p.part ?? i) === src.part)) : -1
         if (t.kind !== 'teilung' || k < 0 || !line) return say(`Storno gebucht: ${eur(-e.amount)}`)
-        const left = t.parts.filter((_, i) => i !== k)
+        const left = t.parts.filter((_, i) => i !== k), taken = t.parts[k], openId = newId('st')
         const rest = Math.round((line.amount - e.amount) * 100) / 100
-        setLines((ls) => ls.flatMap((l) => (l.id === lineId ? [{ ...l, amount: rest }, { ...l, id: newId('st'), amount: e.amount, suggestion: undefined }] : [l])))
+        setLines((ls) => ls.flatMap((l) => (l.id === lineId ? [{ ...l, amount: rest }, { ...l, id: openId, amount: e.amount, suggestion: undefined }] : [l])))
+        // The receipt of this part goes with its money, unless another part names it too; those of the other parts stay linked to the line.
+        if (taken.receiptId && !left.some((p) => p.receiptId === taken.receiptId)) setReceipts((rs) => rs.map((r) => (r.id === taken.receiptId && r.lineId === lineId ? { ...r, lineId: openId } : r)))
         setDone((d) => ({ ...d, [lineId]: left.length === 1 ? left[0].target : { kind: 'teilung', parts: left } }))
         const order = payoutOrders.find((o) => o.lineId === lineId && o.memberId === memberId && Math.abs(o.amount + e.amount) < 0.005)
         if (order) setPayoutOrders((os) => os.map((o) => (o.id === order.id ? { ...o, lineId: undefined } : o)))
