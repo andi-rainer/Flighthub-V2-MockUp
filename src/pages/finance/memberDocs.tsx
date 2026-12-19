@@ -2,13 +2,13 @@ import clsx from 'clsx'
 import { FileCheck2, Plus, X } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
 import PrintFrame, { PRINT_PAGE } from '../../PrintFrame'
-import { CASH_ID, eur, members, type BankLine, type Member } from '../../data'
+import { CASH_ID, eur, members, type BankLine, type Member, type Target } from '../../data'
 import MemberPicker from '../../MemberPicker'
 import { TODAY_ISO, useApp } from '../../state'
 import { useSession } from '../../session/session'
 import { ActionPanel, Badge, Button, Drawer, field, Segmented } from '../../ui'
 import LetterHead, { LetterFoot } from '../members/LetterHead'
-import { dmOf, type Entry, type Ledger } from './ledger'
+import { dmOf, payoutOrderOf, type Entry, type Ledger } from './ledger'
 
 /**
  * [Entwurf] Documents of the money of a Betriebskonto that is not income: a deposit (Einzahlungsbestätigung for a transfer, Quittung for
@@ -21,9 +21,10 @@ export interface MoneyDoc {
   /** Always positive. */ amount: number
   /** "dd.MM." of the booking. */ dm: string
   /** The booking on the money account (bank, Kassa), when known. */ lineId?: string
+  /** The part of a split booking, as on the entry of the Betriebskonto (`EntrySource.part`). */ part?: number
   /** Balance before and after; unknown for documents made from older bookings. */ before?: number; after?: number
   /** Above the cap (Obergrenze Guthaben): confirmed by the treasurer with a reason. */ over?: { reason: string; by: string }
-  /** Payout: why, and the member's IBAN. */ reason?: string; iban?: string
+  /** Payout: why, how (bank or Kassa) and the member's IBAN when known. */ reason?: string; via?: 'bank' | 'kassa'; iban?: string
   by: string
 }
 export const DOC_TITLE: Record<MoneyDocKind, string> = { einzahlung: 'Einzahlungsbestätigung', quittung: 'Quittung', auszahlung: 'Auszahlungsbeleg' }
@@ -71,21 +72,42 @@ export function docOfEntry(memberId: string, e: Entry, docs: MoneyDoc[] = store.
   if (!s || (s.kind !== 'kassa' && s.kind !== 'bank') || e.storno) return undefined
   const out = e.amount < 0
   const fits = (d: MoneyDoc) => d.memberId === memberId && (d.kind === 'auszahlung') === out && d.amount === Math.abs(e.amount)
-  const stored = docs.find((d) => fits(d) && !!s.lineId && d.lineId === s.lineId) ?? docs.find((d) => fits(d) && !d.lineId && d.dm === e.date)
+  const stored = docs.find((d) => fits(d) && !!s.lineId && d.lineId === s.lineId && d.part === s.part) ?? docs.find((d) => fits(d) && !d.lineId && d.dm === e.date)
   if (stored || out) return stored
   const kind: MoneyDocKind = s.kind === 'kassa' ? 'quittung' : 'einzahlung'
-  return { no: `${PREFIX[kind]}-2026-${String(hash(`${memberId}${e.date}${e.amount}${s.lineId ?? ''}`)).padStart(4, '0')}`, kind, memberId, amount: e.amount, dm: e.date, lineId: s.lineId, by: 'automatisch' }
+  return { no: `${PREFIX[kind]}-2026-${String(hash(`${memberId}${e.date}${e.amount}${s.lineId ?? ''}${s.part ?? ''}`)).padStart(4, '0')}`, kind, memberId, amount: e.amount, dm: e.date, lineId: s.lineId, by: 'automatisch' }
 }
 
 /** The documents of a line on a money account that is booked on Betriebskonten (one per member; a Tageskasse can hold several). */
 export function docsOfLine(l: BankLine, ledger: Ledger, docs: MoneyDoc[] = store.docs): MoneyDoc[] {
   const t = ledger.done[l.id]
   const ids = !t ? [] : t.kind === 'konto' ? [t.memberId] : t.kind === 'teilung' ? t.parts.flatMap((p) => (p.target.kind === 'konto' ? [p.target.memberId] : [])) : []
-  return [...new Set(ids)].flatMap((id) => {
-    const e = (ledger.history[id] ?? []).find((x) => x.source?.lineId === l.id && !x.storno)
-    const d = e && docOfEntry(id, e, docs)
-    return d ? [d] : []
-  })
+  const found = [...new Set(ids)].flatMap((id) => (ledger.history[id] ?? []).filter((x) => x.source?.lineId === l.id && !x.storno && !x.reversed).flatMap((e) => docOfEntry(id, e, docs) ?? []))
+  return found.filter((d, i) => found.findIndex((x) => x.no === d.no) === i)
+}
+
+/**
+ * The Auszahlungsbelege of outgoing lines that go to Betriebskonten, one per member part, with reason and IBAN of the payout order the line
+ * carries out. Call it before the lines are booked: it needs the balances and the open orders as they were.
+ */
+export function recordPayouts(items: { line: BankLine; target: Target }[], ledger: Ledger, by: string) {
+  const balances: Record<string, number> = {}
+  let orders = ledger.payoutOrders
+  for (const { line, target } of items) {
+    const cash = ledger.accounts.find((a) => a.id === line.accountId)?.kind === 'bar'
+    for (const [i, p] of (target.kind === 'teilung' ? target.parts : [{ amount: Math.abs(line.amount), target }]).entries()) {
+      if (p.target.kind !== 'konto') continue
+      const { memberId } = p.target
+      // Money coming in raises the balance the next payout starts from; only money going out gets a document here.
+      const before = balances[memberId] ?? ledger.balances[memberId] ?? 0
+      const after = Math.round((before + (line.amount < 0 ? -p.amount : p.amount)) * 100) / 100
+      balances[memberId] = after
+      if (line.amount >= 0) continue
+      const order = payoutOrderOf(line, p.amount, orders, ledger.accounts, memberId)
+      if (order) orders = orders.map((o) => (o === order ? { ...o, lineId: line.id } : o))
+      addMoneyDoc({ kind: 'auszahlung', memberId, amount: p.amount, dm: dmOf(line.date), lineId: line.id, part: target.kind === 'teilung' ? i : undefined, before, after, reason: order?.reason ?? (cash ? 'Barauszahlung' : 'Überweisung'), via: cash ? 'kassa' : 'bank', iban: order?.iban, by: order?.by ?? by })
+    }
+  }
 }
 
 /** [Entwurf] Number of the Monatsrechnung of one member and month: MR-2026-10-0042. */
@@ -149,10 +171,10 @@ export function DepositSplit({ memberId, balance, amount, reason, onReason }: { 
 export const depositBlocked = (memberId: string, balance: number, amount: number, reason: string) => amount > 0 && splitDeposit(balance, amount).after > capOf(memberId) && !reason.trim()
 
 /** Records the document of a deposit that was just booked. */
-export function recordDeposit(p: { memberId: string; amount: number; balance: number; via: 'bank' | 'kassa'; dateIso: string; lineId?: string; reason?: string; by: string }) {
+export function recordDeposit(p: { memberId: string; amount: number; balance: number; via: 'bank' | 'kassa'; dateIso: string; lineId?: string; part?: number; reason?: string; by: string }) {
   const { after } = splitDeposit(p.balance, p.amount)
   return addMoneyDoc({
-    kind: p.via === 'kassa' ? 'quittung' : 'einzahlung', memberId: p.memberId, amount: p.amount, dm: dmOf(p.dateIso), lineId: p.lineId, before: p.balance, after, by: p.by,
+    kind: p.via === 'kassa' ? 'quittung' : 'einzahlung', memberId: p.memberId, amount: p.amount, dm: dmOf(p.dateIso), lineId: p.lineId, part: p.part, before: p.balance, after, by: p.by,
     over: after > capOf(p.memberId) ? { reason: p.reason?.trim() ?? '', by: p.by } : undefined,
   })
 }
@@ -179,7 +201,7 @@ export function MoneyDocSheet({ doc }: { doc: MoneyDoc }) {
             {doc.before !== undefined && row('Stand vorher', eur(doc.before))}
             {doc.after !== undefined && row('Stand danach', eur(doc.after))}
             {doc.kind === 'auszahlung' && doc.iban && row('Überwiesen auf', doc.iban)}
-            {doc.kind === 'auszahlung' && !doc.iban && row('Weg', 'Bar aus der Kassa')}
+            {doc.kind === 'auszahlung' && !doc.iban && row('Weg', doc.via === 'bank' ? 'Überweisung' : 'Bar aus der Kassa')}
             {doc.reason && row('Grund', doc.reason)}
             {doc.over && row('Über der Obergrenze bestätigt', doc.over.reason)}
           </tbody>
@@ -200,32 +222,52 @@ export function PayoutPanel({ member, ledger, onDone }: { member: Member; ledger
   const { persona } = useApp()
   const { guarded } = useSession()
   const balance = ledger.balances[member.id] ?? 0
-  const [amount, setAmount] = useState(String(balance).replace('.', ','))
+  // Credit already promised by an open payout order is not paid out twice.
+  const free = Math.round((balance - ledger.pendingPayout(member.id)) * 100) / 100
+  const [amount, setAmount] = useState(String(free).replace('.', ','))
   const [via, setVia] = useState<'' | 'bank' | 'kassa'>('')
   const [iban, setIban] = useState(memberIban(member))
   const [reason, setReason] = useState('')
   const [sure, setSure] = useState(false)
   const value = Math.round((Number(amount.replace(',', '.')) || 0) * 100) / 100
-  const bank = ledger.accounts.find((a) => a.kind === 'bank' && !a.archived)
-  const ok = value > 0 && value <= balance && !!via && reason.trim() !== '' && sure && (via === 'kassa' || iban.trim() !== '') && (via === 'kassa' || !!bank)
+  const ok = value > 0 && value <= free && !!via && reason.trim() !== '' && sure && (via === 'kassa' || iban.trim() !== '')
   const by = members.find((m) => m.id === persona.memberId)?.name ?? ''
   const pay = () => guarded('billing.accounts.manage', () => {
-    const lineId = ledger.payout({ memberId: member.id, amount: value, accountId: via === 'kassa' ? CASH_ID : bank!.id, text: `Auszahlung Guthaben ${via === 'bank' ? 'per Überweisung' : 'bar'}` })
-    onDone(addMoneyDoc({ kind: 'auszahlung', memberId: member.id, amount: value, dm: dmOf(TODAY_ISO), lineId, before: balance, after: Math.round((balance - value) * 100) / 100, reason: reason.trim(), iban: via === 'bank' ? iban.trim() : undefined, by }))
+    // A transfer is only an order: the treasurer sends it in online banking, the bank line books it and makes the Auszahlungsbeleg.
+    if (via === 'bank') { ledger.orderPayout({ memberId: member.id, amount: value, iban: iban.trim(), reason: reason.trim(), by }); onDone(); return }
+    const lineId = ledger.payout({ memberId: member.id, amount: value, accountId: CASH_ID, text: 'Auszahlung Guthaben bar' })
+    onDone(addMoneyDoc({ kind: 'auszahlung', memberId: member.id, amount: value, dm: dmOf(TODAY_ISO), lineId, before: balance, after: Math.round((balance - value) * 100) / 100, reason: reason.trim(), via: 'kassa', by }))
   })
   return (
-    <ActionPanel title="Guthaben auszahlen" confirm={value > 0 ? `${eur(value)} auszahlen` : 'Auszahlen'} disabled={!ok} onCancel={() => onDone()} onConfirm={pay}>
+    <ActionPanel title="Guthaben auszahlen" confirm={via === 'bank' ? 'Zahlungsauftrag anlegen' : value > 0 ? `${eur(value)} auszahlen` : 'Auszahlen'} disabled={!ok} onCancel={() => onDone()} onConfirm={pay}>
       <div className="space-y-3 text-sm">
         <label className="block font-medium">Betrag (€)<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={clsx(field, 'mt-1 w-full tabular-nums')} /></label>
-        {value > balance && <p className="text-xs text-bad">Höchstens das Guthaben von {eur(balance)}.</p>}
+        {value > free && <p className="text-xs text-bad">Höchstens {eur(free)}{free < balance && ` (${eur(balance - free)} sind schon angewiesen)`}.</p>}
         <Segmented<'' | 'bank' | 'kassa'> value={via} onChange={setVia} options={[{ value: 'bank', label: 'Überweisung' }, { value: 'kassa', label: 'Bar aus der Kassa' }]} />
         {via === 'bank' && <label className="block font-medium">IBAN des Mitglieds<input value={iban} onChange={(e) => setIban(e.target.value)} className={clsx(field, 'mt-1 w-full tabular-nums')} /></label>}
         {via === 'kassa' && <p className="text-xs text-muted">Kassa {eur(ledger.cash)} → <b className="text-ink">{eur(ledger.cash - value)}</b></p>}
         <label className="block font-medium">Grund<input value={reason} onChange={(e) => setReason(e.target.value)} className={clsx(field, 'mt-1 w-full')} /></label>
-        <div className="flex justify-between text-xs text-muted"><span>Stand {eur(balance)} → danach</span><b className="tabular-nums text-ink">{eur(balance - value)}</b></div>
+        <div className="flex justify-between text-xs text-muted"><span>{via === 'bank' ? 'Stand nach der Abbuchung' : `Stand ${eur(balance)} → danach`}</span><b className="tabular-nums text-ink">{eur(balance - value)}</b></div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> Auszahlung an {member.name} bestätigen</label>
       </div>
     </ActionPanel>
+  )
+}
+
+/** [Entwurf] Open payout orders of a member: what to send in online banking, until the bank statement brings the line. */
+export function PayoutOrders({ memberId, ledger }: { memberId: string; ledger: Ledger }) {
+  const open = ledger.payoutOrders.filter((o) => o.memberId === memberId && !o.lineId)
+  if (!open.length) return null
+  return (
+    <div className="space-y-2">
+      {open.map((o) => (
+        <div key={o.id} className="rounded-xl border border-warn/40 bg-warn-soft p-3 text-sm">
+          <div className="flex items-center justify-between gap-2"><span className="font-medium">Zahlungsauftrag {eur(o.amount)}</span><span className="text-xs text-muted">angelegt {dmOf(o.at)} · {o.by}</span></div>
+          <div className="mt-1 text-xs text-muted">IBAN <b className="text-ink tabular-nums">{o.iban}</b> · Verwendungszweck <b className="text-ink">{o.ref}</b></div>
+          <div className="mt-1 text-xs text-amber-900">Wartet auf die Abbuchung im Kontoauszug</div>
+        </div>
+      ))}
+    </div>
   )
 }
 

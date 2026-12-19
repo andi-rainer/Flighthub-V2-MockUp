@@ -1,6 +1,4 @@
-// Permission logic adopted from FlightHub V1 (lib/permissions/catalog.ts): functions are the only grant.
-// The catalog below is a copy of V1, plus a few permissions that only exist in V2 (marked in NEW_IN_V2).
-// Labels are taken from V1 messages/de.json.
+// Permission catalog: functions are the only grant.
 
 export type PermissionCategory =
   | 'flightlog' | 'manifest' | 'members' | 'functions' | 'permissions' | 'billing'
@@ -133,7 +131,7 @@ export const PERMISSION_CATALOG = [
   def('store.content.manage', 'store', { sensitive: true }),
   def('store.requirements.manage', 'store', { sensitive: true }),
   def('email.log.view', 'email'),
-  // ---- New in V2 (not in V1) ----
+  // ---- AFP, manifest, billing ----
   everyone('afp.view', 'afp'),
   def('afp.create', 'afp', { extra: [F.PILOT, F.SKYDIVE_PILOT, F.CHIEF_PILOT] }),
   everyone('manifest.checkin.self', 'manifest'),
@@ -155,8 +153,6 @@ export const PERMISSION_CATALOG = [
 ] as const satisfies readonly PermissionDefinition[]
 
 export type Permission = (typeof PERMISSION_CATALOG)[number]['code']
-
-export const NEW_IN_V2: ReadonlySet<string> = new Set(['afp.view', 'afp.create', 'manifest.checkin.self', 'manifest.checkin.others', 'manifest.flights.pilot', 'manifest.jumps.sport', 'manifest.tandem.master', 'billing.bank.manage', 'billing.statements.approve', 'billing.periods.release', 'billing.periods.audit', 'members.applications.decide', 'members.fees.manage', 'manifest.close.confirm', 'billing.receipts.countersign'])
 
 /** Permissions that only work together with another one (the editor enables them together). */
 export const PERMISSION_REQUIREMENTS: Partial<Record<Permission, readonly Permission[]>> = {

@@ -1,32 +1,35 @@
-# FlightHub V2: Projektdokumentation
+# FlightHub: Spezifikation
 
-Zweck: Wer weiterarbeitet (Mensch, Agent, Claude), findet hier, was V1 kann, was für V2 beschlossen ist, was der Klickdummy schon zeigt und was noch zu klären ist. Nichts wird angenommen: Jede Aussage trägt eine Marke.
+FlightHub ist eine Vereinsverwaltung für Flug- und Fallschirmclubs: Flugzeuge, Reservierungen, Bordbuch, AFP, Manifest, Tickets und Gutscheine, Mitglieder, Formulare und Finanzen in einem Programm.
 
-## Marken
+Diese Dokumentation ist die **Spezifikation des Produkts**. Sie beschreibt, was die Software können muss, nicht wie ein Knopf heißt. Das Mock-up in diesem Repository veranschaulicht die Abläufe; wo es abweicht, gilt die Spezifikation.
 
-| Marke | Bedeutung | Vorgabe? |
-|---|---|---|
-| `[V1]` | Fakt über V1 | Fakt |
-| `[Beschlossen]` | Entschieden, gilt für V2 | ja |
-| `[Richtung]` | Richtung angenommen, Details nicht ausgearbeitet | Richtung ja, Details nein |
-| `[Entwurf]` | Lösung von Claude im Klickdummy, nicht bestätigt | nein |
-| `[Vorschlag]` | Idee oder Vermutung, nicht entschieden | nein |
-| `[Offen]` | Frage oder Ablauf, der noch zu klären ist | nein |
-| `[Recherche]` | Fund aus dem Internet, ungeprüft | nein |
+## Aufbau der Themen
 
-Bei Beschlossenem zeigt ein Symbol den Stand im Klickdummy: ✔ gezeigt, ○ noch nicht gezeigt (Umsetzung nötig).
+| Abschnitt | Inhalt |
+|---|---|
+| **Spezifikation** | Verbindliche Anforderungen. |
+| **Stand Mock-up** | Was im Mock-up fehlt oder noch anders ist. Was hier nicht steht, ist dort durchklickbar. |
+| **Offen** | Entscheidungen, die noch fehlen, jeweils mit Empfehlung. Fehlt der Abschnitt, ist nichts offen. |
 
-## Lesereihenfolge
+## Themen
 
-1. [01-v1-bestand.md](01-v1-bestand.md): Was V1 kann, was nicht.
-2. [02-v2-beschluesse.md](02-v2-beschluesse.md): **Was für V2 feststeht**, nach Bereichen, mit Stand im Dummy.
-3. [03-klickdummy.md](03-klickdummy.md): Seiten, Technik, Betrieb, Entwürfe, Lücken.
-4. [04-offen-und-ideen.md](04-offen-und-ideen.md): Offene Abläufe und Fragen, Vorschläge, Recherche. **Nichts davon ist beschlossen.**
-5. [05-arbeitsregeln.md](05-arbeitsregeln.md): Spielregeln für die Weiterarbeit.
+| Thema | Inhalt |
+|---|---|
+| [01 Grundlagen](themen/01-grundlagen.md) | Rahmen, Bedienregeln, Personen-Auswahl, Übersicht, Benachrichtigungen |
+| [02 Rechte, Anmeldung, Geräte](themen/02-rechte-anmeldung.md) | Funktionen und Rechte, Einladung, öffentliche Geräte |
+| [03 Mitglieder, Anträge, Formulare](themen/03-mitglieder.md) | Akte, Anträge, Formulare, Beiträge, Dokumente und Pflichten |
+| [04 Flugzeuge, Reservierungen, Bordbuch](themen/04-flugzeuge-bordbuch.md) | Wartung, Dokumente, Kalender, Flüge, Treibstoff |
+| [05 AFP und Betriebsarten](themen/05-afp.md) | Flugvorbereitung und Echtzeiterfassung, Preise und Verbuchung |
+| [06 Manifest und Sprungtag](themen/06-manifest.md) | Tage, Flüge, Tandem, Check-in, Abrechnung, Tagesabschluss |
+| [07 Tickets, Gutscheine, Shop](themen/07-tickets-shop.md) | Verkauf, Gültigkeit, Verbindlichkeiten, Shop, Kundenmails |
+| [08 Finanzen](themen/08-finanzen.md) | Hauptbuch, Belege, Rechnungen, offene Posten, Zahlungsverkehr, Abschluss |
+| [09 Vereinseinstellungen](themen/09-vereinseinstellungen.md) | Vereinsdaten, Länderprofil, Module |
 
-Ausgangsmaterial: [archiv/inventur-recherche-vorschlaege.md](archiv/inventur-recherche-vorschlaege.md) (älter, vermischt Beschlüsse und Entwürfe; bei Widersprüchen gelten 01 bis 05).
+Dazu: [recherche.md](recherche.md) (Vergleichsprodukte, Recht und Steuern mit Quellen), [mockup.md](mockup.md) (Technik und Seiten des Mock-ups), [arbeitsregeln.md](arbeitsregeln.md).
 
-## Pflege
+## Weg zum Produkt
 
-- Neue Entscheidung → in 02 eintragen, aus 04 entfernen, bei Auswirkung auf den Dummy 03 anpassen.
-- Neue Idee oder Frage → nur in 04, mit Marke.
+1. Spezifikation fertigstellen und das Mock-up dort anpassen, wo es einen Ablauf klären hilft.
+2. Schlüsselabläufe als Szenarien beschreiben; sie werden später zu automatischen Tests und zum Benutzerhandbuch.
+3. Erst dann Technik wählen und bauen.

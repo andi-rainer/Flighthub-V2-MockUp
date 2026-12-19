@@ -83,7 +83,7 @@ function Board({ day }: { day: ManifestDay }) {
   const sportPrice = sportPriceOn(settings, day.date)
   const mine = bookings.filter((b) => b.dayId === day.id && b.state === 'gebucht')
 
-  // Who can be put on a flight. Present = here and waiting. Expected = booked, not here yet (can be planned in advance, V1 "Vorab einplanen").
+  // Who can be put on a flight. Present = here and waiting. Expected = booked, not here yet (can be planned in advance).
   // A sport jumper can be planned on several flights that have not left yet: everyone who is here stays selectable. They are listed under
   // "Wartend" (not planned), "Schon eingeplant" or "In der Luft", depending on where they are right now.
   const sportHere = running ? checkedIn.map((id) => sportJumper(byId(id), weights[id], sportPrice)) : []

@@ -17,7 +17,7 @@ export function ExpenseForm({ ledger, memberId, from, onDone, onCancel }: { ledg
   const [text, setText] = useState(from?.note ?? '')
   const [cap, setCap] = useState<Captured>(from ? captureOf(from) : EMPTY_CAPTURE)
   const ccs = ledger.costCenters.filter((c) => !c.archived)
-  const cats = ledger.categories.filter((c) => !c.archived && c.type === 'Kosten')
+  const cats = ledger.categories.filter((c) => !c.archived && !c.internal && c.type === 'Kosten')
   const [cc, setCc] = useState(from?.splits?.[0]?.costCenterId ?? '')
   const [cat, setCat] = useState(from?.splits?.[0]?.categoryId ?? '')
   const fuel = cat === 'k-fuel'

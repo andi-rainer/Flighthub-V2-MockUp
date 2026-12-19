@@ -72,7 +72,7 @@ export function RuleForm({ ledger, rule, onClose }: { ledger: Ledger; rule: Part
   const [member, setMember] = useState(rule.target?.kind === 'konto' ? rule.target.memberId : '')
   const [supplier, setSupplier] = useState(rule.supplier ?? '')
   const splits = rule.target?.kind === 'buchung' && rule.target.splits.length > 1 ? rule.target.splits : null
-  const cats = ledger.categories.filter((c) => !c.archived && (dir === 'alle' || c.type === (dir === 'ein' ? 'Ertrag' : 'Kosten')))
+  const cats = ledger.categories.filter((c) => !c.archived && !c.internal && (dir === 'alle' || c.type === (dir === 'ein' ? 'Ertrag' : 'Kosten')))
   const target: Rule['target'] | null =
     kind === 'umbuchung' ? (acc ? { kind, accountId: acc } : null)
       : kind === 'konto' ? (member ? { kind, memberId: member } : null)

@@ -33,10 +33,10 @@ import DevicePill from './session/DeviceMenu'
 import UserMenu from './session/UserMenu'
 import { useSession } from './session/session'
 
-type Need = Permission | Permission[] // an array means "any of these", like V1's requiredAnyPermission
+type Need = Permission | Permission[] // an array means "any of these"
 interface Item { to: string; label: string; icon: LucideIcon; perm?: Need; mobile?: boolean; group: string; area?: Area }
 
-/** Menu and permissions as in V1 (lib/main-nav.ts): every item names the permission that shows it. */
+/** Menu and permissions: every item names the permission that shows it. */
 const nav: Item[] = [
   { to: '/dashboard', label: 'Übersicht', icon: LayoutDashboard, mobile: true, group: '' },
   { to: '/reservierungen', label: 'Reservierungen', icon: Calendar, perm: 'aircraft.view', mobile: true, group: 'Fliegen', area: 'charter' },

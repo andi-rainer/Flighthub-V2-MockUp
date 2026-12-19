@@ -14,7 +14,7 @@ import { ExpenseDrawer, ExpenseForm } from './Expense'
 import { type Entry, type Ledger } from './ledger'
 import { openReceiptFile } from './parts'
 import { InterimDrawer, payRef, StatementDrawer, StatementSheet } from './Statement'
-import { CapSettings, capOf, DepositSplit, depositBlocked, DocChip, docOfEntry, DOC_TITLE, interimOf, invoiceNo, isCharge, MoneyDocDrawer, PayoutPanel, recordDeposit, setCaps, useMoneyDocs, type Interim, type MoneyDoc } from './memberDocs'
+import { CapSettings, capOf, DepositSplit, depositBlocked, DocChip, docOfEntry, DOC_TITLE, interimOf, invoiceNo, isCharge, MoneyDocDrawer, PayoutOrders, PayoutPanel, recordDeposit, setCaps, useMoneyDocs, type Interim, type MoneyDoc } from './memberDocs'
 
 const FROM_ACCOUNTS = comingFrom({ label: 'Betriebskonten', to: '/finanzen?tab=konten' })
 
@@ -363,6 +363,7 @@ export function AccountPanel({ member, ledger, wide = false }: { member: Member;
       )}
 
       {paying && <PayoutPanel member={member} ledger={ledger} onDone={(d) => { setPaying(false); if (d) setJustMade(d) }} />}
+      <PayoutOrders memberId={member.id} ledger={ledger} />
 
       {expensing && (
         <section className="space-y-3 rounded-xl border border-line p-3">

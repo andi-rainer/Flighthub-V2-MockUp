@@ -66,7 +66,7 @@ function SupplierDrawer({ supplier, ledger, onInvoices, onClose }: { supplier: S
   const miss = missingPeriods({ ...s, recurring: rec === 'ja' ? r : undefined }, ledger.receipts)
   const save = () => { sup.save({ ...s, name: s.name.trim(), recurring: rec === 'ja' ? r : undefined }); onClose() }
   const ccs = ledger.costCenters.filter((c) => !c.archived)
-  const cats = ledger.categories.filter((c) => !c.archived && c.type === 'Kosten')
+  const cats = ledger.categories.filter((c) => !c.archived && !c.internal && c.type === 'Kosten')
   return (
     <Drawer open title={supplier.name || 'Lieferant anlegen'} onClose={onClose} footer={<div className="flex justify-end gap-2"><Button onClick={onClose}>Abbrechen</Button><Button variant="primary" disabled={!valid} onClick={save}>Speichern</Button></div>}>
       <div className="space-y-4 text-sm">

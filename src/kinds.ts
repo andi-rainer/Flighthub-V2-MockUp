@@ -61,13 +61,13 @@ export function saveKind(old: OperationKind | undefined, next: OperationKind, to
 }
 
 /** A line of the booking proposal of a flight. */
-export interface SplitLine { who: string; memberId?: string; percent: number }
+export interface SplitLine { who: string; memberId?: string; /** A part on a cost center: which one (the name in `who` is only the label). */ costCenterId?: string; percent: number }
 
 /** The booking proposal of a flight of this kind: the pilot's Betriebskonto and/or cost centers. Unknown kinds fall back to the pilot. */
 export function splitFor(kinds: OperationKind[], ccName: (id: string) => string, memberIdOf: (name: string) => string | undefined, kindName: string, pilot: string): SplitLine[] {
   const kind = kinds.find((k) => k.name === kindName)
   const parts = kind?.split ?? [{ target: { kind: 'pilot' } as SplitTarget, percent: 100 }]
-  return parts.map((p) => (p.target.kind === 'pilot' ? { who: `Betriebskonto ${pilot}`, memberId: memberIdOf(pilot), percent: p.percent } : { who: `Kostenstelle ${ccName(p.target.id)}`, percent: p.percent }))
+  return parts.map((p) => (p.target.kind === 'pilot' ? { who: `Betriebskonto ${pilot}`, memberId: memberIdOf(pilot), percent: p.percent } : { who: `Kostenstelle ${ccName(p.target.id)}`, costCenterId: p.target.id, percent: p.percent }))
 }
 /** Price per minute of this kind with this aircraft; 0 when the aircraft has no price in the kind. */
 export const rateFor = (kinds: OperationKind[], kindName: string, reg: string) => kinds.find((k) => k.name === kindName)?.rates[reg] ?? 0

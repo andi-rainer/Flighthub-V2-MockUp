@@ -81,7 +81,7 @@ export default function VoucherDetail({ code, initial, onClose }: { code: string
       details={<>
         <Section title="Gutschein">
           <Row label="Art">{type?.name}</Row>
-          <Row label="Gekauft am">{dmy(v.bought)}{v.legacy && <Badge>Aus Altsystem</Badge>}</Row>
+          <Row label="Gekauft am">{dmy(v.bought)}{v.legacy && <Badge>Übernommen</Badge>}</Row>
           <Row label="Gültig bis"><span className={left < 0 ? 'text-bad' : expiresSoon(v, TODAY_ISO) ? 'text-warn' : ''}>{dmy(v.validUntil)}</span></Row>
           <Row label="Bezahlt"><span className="flex flex-wrap items-center justify-end gap-2">{eur(v.price)} · {v.paid ? `${PAY_NAME[v.pay]}${v.paidOn ? ` am ${dmy(v.paidOn)}` : ''}` : v.proof ? `noch offen · Bestätigung geprüft von ${v.proof.by} am ${dmy(v.proof.at)}${v.proof.note ? ` (${v.proof.note})` : ''}` : 'noch offen'}{v.payLineId && <Link to="/finanzen?tab=bank" className="font-medium text-brand hover:underline">In Finanzen</Link>}</span></Row>
           <Row label="Ertrag">{v.status === 'redeemed' || v.status === 'redeemed_noshow' ? 'Beim Flug verbucht' : v.status === 'cancelled' ? 'Keiner' : `Noch nicht verbucht, Verbindlichkeit ${eur(v.price)}`}</Row>

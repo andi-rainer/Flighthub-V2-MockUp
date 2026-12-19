@@ -9,7 +9,7 @@ import { groundedReason } from './aircraft/data'
 import { Banner, Button, Drawer, PageHeader } from '../ui'
 import { flightKey, flightPath } from './FlightPage'
 
-const START = 6, END = 22 // visible hours per day, the night is hidden (as in V1)
+const START = 6, END = 22 // visible hours per day, the night is hidden
 const RANGE = END - START
 const PAGE = 7 // days per page
 const NOW = 13 // the dummy's "now" on day 0
@@ -22,7 +22,7 @@ const fmtH = (h: number) => hmOf(h)
 interface Form { id?: number; aircraft: string; fromDate: string; fromTime: string; toDate: string; toTime: string }
 
 /**
- * V1 layout: the days are stacked below each other, every day shows one lane per aircraft over the same time axis.
+ * Layout: the days are stacked below each other, every day shows one lane per aircraft over the same time axis.
  * A reservation can span days (arrows at the cut edges), one person can hold several, a clash puts the newer one on
  * standby (stacked under the active block). Click an empty lane to reserve at that time; your own block opens the
  * flight page ("Flug beginnen"); the pencil edits it.

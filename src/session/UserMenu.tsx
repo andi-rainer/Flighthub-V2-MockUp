@@ -7,7 +7,7 @@ import { useSession } from './session'
 
 const demoAccounts = ['m5', 'm8', 'm2', 'm3', 'm1']
 
-/** Top right, like V1: who is signed in, my profile, security, devices, sign out. "Ansicht als" is a dummy tool, not part of the product. */
+/** Top right: who is signed in, my profile, security, devices, sign out. "Ansicht als" is a dummy tool, not part of the product. */
 export default function UserMenu() {
   const { persona, setPersonaId, functionNames, profileOf } = useApp()
   const { session, logout } = useSession()

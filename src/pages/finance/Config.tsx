@@ -23,6 +23,10 @@ export default function Config({ ledger }: { ledger: Ledger }) {
     for (const id of new Set(codings.map((c) => c.costCenterId))) ccUse.set(id, (ccUse.get(id) ?? 0) + 1)
     for (const id of new Set(codings.map((c) => c.categoryId))) catUse.set(id, (catUse.get(id) ?? 0) + 1)
   }
+  for (const p of ledger.internal) {
+    for (const id of new Set(p.coding.map((c) => c.costCenterId))) ccUse.set(id, (ccUse.get(id) ?? 0) + 1)
+    for (const id of new Set(p.coding.map((c) => c.categoryId))) catUse.set(id, (catUse.get(id) ?? 0) + 1)
+  }
   // Without the right to manage, the page is read-only.
   const may = useApp().can('billing.cost_centers.manage')
   return (
