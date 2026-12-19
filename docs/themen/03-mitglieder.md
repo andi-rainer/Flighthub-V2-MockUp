@@ -14,9 +14,10 @@
 
 - Arten: Mitgliedschaft **neu**, **ändern**, **beenden**.
 - Ausfüllen ohne Anmeldung über einen Link (per Mail gesendet oder kopiert, 72 Stunden gültig), vor Ort am Tablet oder auf Papier. Ein Papierformular (blanko oder vorausgefüllt gedruckt) wird als Scan oder Foto abgelegt und von Hand übernommen.
-- Ergebnis ist immer ein unterschriebenes PDF beim Mitglied, unveränderlich abgelegt und per Mail gesendet.
+- Ergebnis ist ein unterschriebenes PDF beim Mitglied, unveränderlich abgelegt und per Mail gesendet.
   - **Elektronisch unterschrieben:** dieselben Regeln wie beim Beförderungsvertrag (fertiges PDF vor der Unterschrift lesen, Protokollseite, Siegel, siehe [Manifest](06-manifest.md)).
   - **Auf Papier unterschrieben:** Das Original ist das Papier. Der Scan wird mit Datum und Erfasser abgelegt; wer ihn übernimmt, bestätigt, dass die übertragenen Daten dem Papier entsprechen.
+  - **Beschluss des Vorstands ohne Unterschrift** (siehe unten): An die Stelle des unterschriebenen Antrags tritt ein PDF des Beschlusses mit Art, Datum, Grund und wer entschieden hat.
 - Bei Änderung und Austritt ist das Mitglied bekannt und bestätigt seine Identität vor Ort mit Passwort oder QR; neue Personen brauchen das nicht.
 - Ein neuer Antrag derselben Art ersetzt einen unfertigen.
 - **Genehmigen wirkt sofort**, Ablehnen braucht einen Grund:
@@ -50,5 +51,7 @@
 ## Stand Mock-up
 
 - Genehmigen eines Antrags „neu“ legt für neue Personen noch kein Mitglied an.
+- Der erste Beitrag wird beim Genehmigen nur berechnet und angezeigt, nicht in die Beitragsliste eingetragen.
+- Eine Änderung mit Datum in der Zukunft gilt sofort.
 - Beim Tandem-Check-in wird keine Mitgliedschaft vergeben (die Auswahl, welche, ist gezeigt).
 - Dokumentarten sind fest; Pflichten je Funktion fehlen; ein abgelaufenes Dokument warnt nur.

@@ -63,9 +63,9 @@ export function computeResults(ledger: Ledger, entries: LogEntry[], year: string
   return { rows, aircraft, income, cost, result: income - cost, open }
 }
 
-/** The years that have bookings, newest first; the running year is always there. */
+/** The years that have bookings (on a money account or a charged flight moved to an open month), newest first; the running year is always there. */
 export function resultYears(ledger: Ledger, current: string) {
-  return [...new Set([current, ...ledger.lines.map((l) => yearOfLine(l.date))])].sort().reverse()
+  return [...new Set([current, ...ledger.lines.map((l) => yearOfLine(l.date)), ...ledger.internal.map((p) => yearOfLine(p.date))])].sort().reverse()
 }
 
 // ---------- Closing, budgets and audit (prototype state of the Zeiträume, Ergebnis and Kostenstellen pages) ----------

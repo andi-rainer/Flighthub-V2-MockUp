@@ -50,7 +50,7 @@ export interface OwnSignature { by: string; /** "dd.MM." */ at: string; /** "14:
 export interface ExpenseOwn { reason: string; doc: OwnReceipt }
 export interface NoReceipt { reason: string; by: string; /** "dd.MM." */ at: string; own?: OwnReceipt }
 /** Where a booking of a Betriebskonto comes from: the account links to it, and the source links back. `lineId` is the booking on a money account (bank, Kassa). */
-export interface EntrySource { kind: 'flug' | 'sprungtag' | 'bank' | 'kassa' | 'auslage' | 'beitrag'; lineId?: string }
+export interface EntrySource { kind: 'flug' | 'sprungtag' | 'bank' | 'kassa' | 'auslage' | 'beitrag'; lineId?: string; /** The part of a split line (position when it was booked): two equal parts for one member stay apart. */ part?: number }
 export interface Entry { date: string; text: string; amount: number; reversed?: boolean; storno?: boolean; /** The invoice behind it (an Auslage): the account links to it. */ receiptId?: string; source?: EntrySource }
 /**
  * [Entwurf] A payout of credit by bank transfer (Zahlungsauftrag): the treasurer sends it in online banking. Nothing is booked yet; the
@@ -126,14 +126,16 @@ export function flightUmlage(f: { id: string; date: string; aircraft: string; mi
 }
 
 /**
- * The payout order an outgoing bank transfer carries out: same amount, and the bank text names the order (Verwendungszweck or the member).
- * The amount alone is no evidence, and with two candidates none is taken. Cash never carries out an order.
+ * The payout order an outgoing bank transfer carries out: same amount, and the bank text names it. The reference of an order is unique and
+ * decides; only a text without any reference falls back to the name of the member. The amount alone is no evidence, and with two candidates
+ * none is taken. Cash never carries out an order.
  */
 export function payoutOrderOf(line: BankLine, amount: number, orders: PayoutOrder[], accounts: MoneyAccount[], memberId?: string): PayoutOrder | undefined {
   if (line.amount >= 0 || accounts.find((a) => a.id === line.accountId)?.kind === 'bar') return undefined
   const text = line.text.toLowerCase()
-  const names = (o: PayoutOrder) => [o.ref, members.find((m) => m.id === o.memberId)?.name ?? ''].some((s) => s !== '' && text.includes(s.toLowerCase()))
-  const hits = orders.filter((o) => !o.lineId && (!memberId || o.memberId === memberId) && Math.abs(o.amount - Math.abs(amount)) < 0.005 && names(o))
+  const named = orders.filter((o) => text.includes(o.ref.toLowerCase()))
+  const byName = (o: PayoutOrder) => text.includes(members.find((m) => m.id === o.memberId)?.name.toLowerCase() ?? o.ref.toLowerCase())
+  const hits = (named.length > 0 ? named : orders.filter(byName)).filter((o) => !o.lineId && (!memberId || o.memberId === memberId) && Math.abs(o.amount - Math.abs(amount)) < 0.005)
   return hits.length === 1 ? hits[0] : undefined
 }
 
@@ -339,19 +341,19 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void, seedInternal: I
   const balanceOf = (accountId: string) => (accounts.find((a) => a.id === accountId)?.opening ?? 0) + lines.filter((l) => l.accountId === accountId).reduce((n, l) => n + l.amount, 0)
 
   /** A single target or every part of a split: what each part does (credit an account, pay a voucher or ticket, book on cost centers). */
-  const partsOf = (t: Target, line: BankLine): { amount: number; target: SingleTarget; receiptId?: string }[] =>
-    t.kind === 'teilung' ? t.parts.map((p) => ({ ...p, amount: line.amount < 0 ? -p.amount : p.amount })) : [{ amount: line.amount, target: t }]
+  const partsOf = (t: Target, line: BankLine): { amount: number; target: SingleTarget; receiptId?: string; part?: number }[] =>
+    t.kind === 'teilung' ? t.parts.map((p, part) => ({ ...p, part, amount: line.amount < 0 ? -p.amount : p.amount })) : [{ amount: line.amount, target: t }]
 
   const apply = (items: { lineId: string; target: Target }[]) => {
     setDone((d) => ({ ...d, ...Object.fromEntries(items.map((i) => [i.lineId, i.target])) }))
     const work = items.flatMap((i) => { const line = lines.find((l) => l.id === i.lineId)!; return partsOf(i.target, line).map((p) => ({ ...p, line })) })
-    const credits = work.flatMap((p) => (p.target.kind === 'konto' ? [{ memberId: p.target.memberId, amount: p.amount, line: p.line }] : []))
+    const credits = work.flatMap((p) => (p.target.kind === 'konto' ? [{ memberId: p.target.memberId, amount: p.amount, line: p.line, part: p.part }] : []))
     setBalances((b) => {
       const n = { ...b }
       for (const c of credits) n[c.memberId] = (n[c.memberId] ?? 0) + c.amount
       return n
     })
-    for (const c of credits) addHistory(c.memberId, { date: dmOf(c.line.date), text: `${c.amount < 0 ? 'Auszahlung per Überweisung' : 'Überweisung zugewiesen'}: ${c.line.text}`, amount: c.amount, source: { kind: 'bank', lineId: c.line.id } })
+    for (const c of credits) addHistory(c.memberId, { date: dmOf(c.line.date), text: `${c.amount < 0 ? 'Auszahlung per Überweisung' : 'Überweisung zugewiesen'}: ${c.line.text}`, amount: c.amount, source: { kind: 'bank', lineId: c.line.id, part: c.part } })
     // An outgoing transfer to a member carries out the open payout order it names; unrelated or ambiguous ones stay open.
     const paid = credits.filter((c) => c.amount < 0)
     if (paid.length) setPayoutOrders((os) => paid.reduce((all, c) => {
@@ -519,7 +521,7 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void, seedInternal: I
     payoutOrders,
     orderPayout: (o) => {
       const who = members.find((m) => m.id === o.memberId)?.name ?? ''
-      const order: PayoutOrder = { ...o, id: newId('po'), ref: `Auszahlung Guthaben ${who}`, at: TODAY }
+      const order: PayoutOrder = { ...o, id: newId('po'), ref: `AZ-${TODAY.slice(0, 4)}-${String(payoutOrders.length + 1).padStart(4, '0')}`, at: TODAY }
       setPayoutOrders((os) => [order, ...os])
       say(`Zahlungsauftrag angelegt: ${eur(o.amount)} an ${who}. Bitte im Online-Banking freigeben.`)
       return order

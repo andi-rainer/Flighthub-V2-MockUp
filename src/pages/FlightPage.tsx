@@ -254,8 +254,8 @@ function Flight({ source }: { source: FlightSource }) {
       )}
       {!released && mayRelease && (!afpConfig.evidence || !mb) && (
         <div className="space-y-3">
-          {!mb && <label className="flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" /><span>Ich habe verstanden: Masse und Schwerpunkt erstelle und führe ich selbst mit, ich verantworte sie.</span></label>}
-          <Button variant="primary" size="lg" className="w-full" disabled={!go || (!mb && !ack) || !!fuelBlock || altMissing} onClick={release}>{W} freigeben</Button>
+          <label className="flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" /><span>Ich bestätige, dass die Vorflugkontrolle ordnungsgemäß durchgeführt wurde und die Angaben richtig sind.{!mb && ' Masse und Schwerpunkt erstelle und führe ich selbst mit, ich verantworte sie.'}</span></label>
+          <Button variant="primary" size="lg" className="w-full" disabled={!go || !ack || !!fuelBlock || altMissing} onClick={release}>{W} freigeben</Button>
         </div>
       )}
       {!released && mayRelease && afpConfig.evidence && mb && (

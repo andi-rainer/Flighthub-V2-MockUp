@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { eur, members } from '../../data'
 import MemberPicker from '../../MemberPicker'
+import { shareAmounts } from '../finance/ledger'
 import { useSession } from '../../session/session'
 import { useApp, type FlightCharge } from '../../state'
 import { Badge, Button, Card, Drawer } from '../../ui'
@@ -37,12 +38,13 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 
 /** `linked`: the flight is charged, a Betriebskonto part leads to the booking in the account of the member. */
 function Parts({ split, amount, linked = false }: { split: Part[]; amount: number; linked?: boolean }) {
+  const shares = shareAmounts(amount, split.map((x) => x.percent))
   return (
     <div className="divide-y divide-line text-sm">
       {split.map((x, i) => (
         <div key={i} className="flex justify-between gap-3 py-1.5">
           <span>{x.who} <span className="text-muted">({x.percent} %)</span>{linked && x.memberId && <Link to={`/mitglieder/${x.memberId}?tab=konto`} state={{ from: { label: 'Bordbuch', to: '/bordbuch' } }} className="ml-2 text-brand hover:underline">Im Konto</Link>}</span>
-          <span className="tabular-nums">{eur((amount * x.percent) / 100)}</span>
+          <span className="tabular-nums">{eur(shares[i])}</span>
         </div>
       ))}
     </div>
@@ -103,8 +105,12 @@ export function ChargeDrawer({ flights, onClose, onDone }: { flights: FlightChar
   const total = flights.reduce((n, f) => n + f.amount, 0)
   // What the charge does to each Betriebskonto: balance now and after. Cost center parts only move the result.
   const charged = new Map<string, number>()
-  for (const f of flights) for (const x of f.split) if (x.memberId) charged.set(x.memberId, (charged.get(x.memberId) ?? 0) + (f.amount * x.percent) / 100)
-  const toCostCenters = flights.reduce((n, f) => n + f.split.filter((x) => !x.memberId).reduce((m, x) => m + (f.amount * x.percent) / 100, 0), 0)
+  let toCostCenters = 0
+  for (const f of flights) for (const [i, share] of shareAmounts(f.amount, f.split.map((x) => x.percent)).entries()) {
+    const { memberId } = f.split[i]
+    if (memberId) charged.set(memberId, (charged.get(memberId) ?? 0) + share)
+    else toCostCenters += share
+  }
   return (
     <Drawer open title={`${flights.length} ${flights.length === 1 ? 'Flug' : 'Flüge'} verrechnen`} onClose={onClose}
       footer={<Button variant="primary" size="lg" className="w-full" disabled={flights.length === 0} onClick={() => { guarded('billing.flights.charge', () => { chargeFlights(flights.map((f) => f.id)); onDone(flights.length) }); onClose() }}>{eur(total)} verrechnen</Button>}>

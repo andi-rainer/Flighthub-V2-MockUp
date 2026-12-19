@@ -21,6 +21,7 @@ export interface MoneyDoc {
   /** Always positive. */ amount: number
   /** "dd.MM." of the booking. */ dm: string
   /** The booking on the money account (bank, Kassa), when known. */ lineId?: string
+  /** The part of a split booking, as on the entry of the Betriebskonto (`EntrySource.part`). */ part?: number
   /** Balance before and after; unknown for documents made from older bookings. */ before?: number; after?: number
   /** Above the cap (Obergrenze Guthaben): confirmed by the treasurer with a reason. */ over?: { reason: string; by: string }
   /** Payout: why, how (bank or Kassa) and the member's IBAN when known. */ reason?: string; via?: 'bank' | 'kassa'; iban?: string
@@ -71,10 +72,10 @@ export function docOfEntry(memberId: string, e: Entry, docs: MoneyDoc[] = store.
   if (!s || (s.kind !== 'kassa' && s.kind !== 'bank') || e.storno) return undefined
   const out = e.amount < 0
   const fits = (d: MoneyDoc) => d.memberId === memberId && (d.kind === 'auszahlung') === out && d.amount === Math.abs(e.amount)
-  const stored = docs.find((d) => fits(d) && !!s.lineId && d.lineId === s.lineId) ?? docs.find((d) => fits(d) && !d.lineId && d.dm === e.date)
+  const stored = docs.find((d) => fits(d) && !!s.lineId && d.lineId === s.lineId && d.part === s.part) ?? docs.find((d) => fits(d) && !d.lineId && d.dm === e.date)
   if (stored || out) return stored
   const kind: MoneyDocKind = s.kind === 'kassa' ? 'quittung' : 'einzahlung'
-  return { no: `${PREFIX[kind]}-2026-${String(hash(`${memberId}${e.date}${e.amount}${s.lineId ?? ''}`)).padStart(4, '0')}`, kind, memberId, amount: e.amount, dm: e.date, lineId: s.lineId, by: 'automatisch' }
+  return { no: `${PREFIX[kind]}-2026-${String(hash(`${memberId}${e.date}${e.amount}${s.lineId ?? ''}${s.part ?? ''}`)).padStart(4, '0')}`, kind, memberId, amount: e.amount, dm: e.date, lineId: s.lineId, by: 'automatisch' }
 }
 
 /** The documents of a line on a money account that is booked on Betriebskonten (one per member; a Tageskasse can hold several). */
@@ -93,17 +94,18 @@ export function recordPayouts(items: { line: BankLine; target: Target }[], ledge
   const balances: Record<string, number> = {}
   let orders = ledger.payoutOrders
   for (const { line, target } of items) {
-    if (line.amount >= 0) continue
     const cash = ledger.accounts.find((a) => a.id === line.accountId)?.kind === 'bar'
-    for (const p of target.kind === 'teilung' ? target.parts : [{ amount: -line.amount, target }]) {
+    for (const [i, p] of (target.kind === 'teilung' ? target.parts : [{ amount: Math.abs(line.amount), target }]).entries()) {
       if (p.target.kind !== 'konto') continue
       const { memberId } = p.target
-      const order = payoutOrderOf(line, p.amount, orders, ledger.accounts, memberId)
-      if (order) orders = orders.filter((o) => o !== order)
+      // Money coming in raises the balance the next payout starts from; only money going out gets a document here.
       const before = balances[memberId] ?? ledger.balances[memberId] ?? 0
-      const after = Math.round((before - p.amount) * 100) / 100
+      const after = Math.round((before + (line.amount < 0 ? -p.amount : p.amount)) * 100) / 100
       balances[memberId] = after
-      addMoneyDoc({ kind: 'auszahlung', memberId, amount: p.amount, dm: dmOf(line.date), lineId: line.id, before, after, reason: order?.reason ?? (cash ? 'Barauszahlung' : 'Überweisung'), via: cash ? 'kassa' : 'bank', iban: order?.iban, by: order?.by ?? by })
+      if (line.amount >= 0) continue
+      const order = payoutOrderOf(line, p.amount, orders, ledger.accounts, memberId)
+      if (order) orders = orders.map((o) => (o === order ? { ...o, lineId: line.id } : o))
+      addMoneyDoc({ kind: 'auszahlung', memberId, amount: p.amount, dm: dmOf(line.date), lineId: line.id, part: target.kind === 'teilung' ? i : undefined, before, after, reason: order?.reason ?? (cash ? 'Barauszahlung' : 'Überweisung'), via: cash ? 'kassa' : 'bank', iban: order?.iban, by: order?.by ?? by })
     }
   }
 }
@@ -169,10 +171,10 @@ export function DepositSplit({ memberId, balance, amount, reason, onReason }: { 
 export const depositBlocked = (memberId: string, balance: number, amount: number, reason: string) => amount > 0 && splitDeposit(balance, amount).after > capOf(memberId) && !reason.trim()
 
 /** Records the document of a deposit that was just booked. */
-export function recordDeposit(p: { memberId: string; amount: number; balance: number; via: 'bank' | 'kassa'; dateIso: string; lineId?: string; reason?: string; by: string }) {
+export function recordDeposit(p: { memberId: string; amount: number; balance: number; via: 'bank' | 'kassa'; dateIso: string; lineId?: string; part?: number; reason?: string; by: string }) {
   const { after } = splitDeposit(p.balance, p.amount)
   return addMoneyDoc({
-    kind: p.via === 'kassa' ? 'quittung' : 'einzahlung', memberId: p.memberId, amount: p.amount, dm: dmOf(p.dateIso), lineId: p.lineId, before: p.balance, after, by: p.by,
+    kind: p.via === 'kassa' ? 'quittung' : 'einzahlung', memberId: p.memberId, amount: p.amount, dm: dmOf(p.dateIso), lineId: p.lineId, part: p.part, before: p.balance, after, by: p.by,
     over: after > capOf(p.memberId) ? { reason: p.reason?.trim() ?? '', by: p.by } : undefined,
   })
 }

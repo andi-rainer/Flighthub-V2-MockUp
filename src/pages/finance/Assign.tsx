@@ -89,7 +89,12 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
       recordPayouts([{ line, target }], ledger, by)
       ledger.assign(line.id, target)
       // Every deposit on a Betriebskonto gets its Einzahlungsbestätigung, linked to this bank line.
-      if (line.amount > 0) for (const d of drafts.filter((x) => x.mode === 'konto')) recordDeposit({ memberId: d.memberId, amount: own(d) / 100, balance: balanceOf(d.memberId), via: 'bank', dateIso: line.date, lineId: line.id, reason: d.overReason, by })
+      const now: Record<string, number> = {}
+      if (line.amount > 0) for (const [i, d] of drafts.entries()) {
+        if (d.mode !== 'konto') continue
+        const balance = now[d.memberId] ?? balanceOf(d.memberId)
+        now[d.memberId] = recordDeposit({ memberId: d.memberId, amount: own(d) / 100, balance, via: 'bank', dateIso: line.date, lineId: line.id, part: single ? undefined : i, reason: d.overReason, by }).after ?? balance
+      }
     }
     onClose()
   }
