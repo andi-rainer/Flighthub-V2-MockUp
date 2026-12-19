@@ -109,7 +109,7 @@ export interface Split { costCenterId: string; categoryId: string; percent: numb
 /** `zahlung`: the money of a voucher or ticket (or its refund). Until the flight it is a liability, the revenue is booked on the flight. `umbuchung`: money moved to another account of the club. `auslage`: a member paid a cost of the club privately: it is booked on cost centers and credited to the member's Betriebskonto. */
 export type SingleTarget = { kind: 'konto'; memberId: string } | { kind: 'buchung'; splits: Split[] } | { kind: 'zahlung'; code: string; label: string } | { kind: 'umbuchung'; accountId: string; label: string; /** The counter booking on the other account, when it is known. */ lineId?: string } | { kind: 'auslage'; memberId: string; splits: Split[] }
 /** One part of a bank line that is split: `amount` is the positive part of the line, `receiptId` the invoice it settles (collective debit). */
-export interface Part { amount: number; target: SingleTarget; receiptId?: string }
+export interface Part { amount: number; target: SingleTarget; receiptId?: string; /** Its number when the line was booked, kept when other parts are taken back. */ part?: number }
 /**
  * Where the money of a bank line goes: ONE target, or `teilung` when one transfer covers several things (ticket + donation, flight costs +
  * membership fee) or one debit settles several invoices. The parts always add up to the whole line.

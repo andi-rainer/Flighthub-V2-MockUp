@@ -342,10 +342,12 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void, seedInternal: I
 
   /** A single target or every part of a split: what each part does (credit an account, pay a voucher or ticket, book on cost centers). */
   const partsOf = (t: Target, line: BankLine): { amount: number; target: SingleTarget; receiptId?: string; part?: number }[] =>
-    t.kind === 'teilung' ? t.parts.map((p, part) => ({ ...p, part, amount: line.amount < 0 ? -p.amount : p.amount })) : [{ amount: line.amount, target: t }]
+    t.kind === 'teilung' ? t.parts.map((p, i) => ({ ...p, part: p.part ?? i, amount: line.amount < 0 ? -p.amount : p.amount })) : [{ amount: line.amount, target: t }]
 
   const apply = (items: { lineId: string; target: Target }[]) => {
-    setDone((d) => ({ ...d, ...Object.fromEntries(items.map((i) => [i.lineId, i.target])) }))
+    // Each part keeps its number, so a later Storno finds it even when other parts are gone.
+    const numbered = (t: Target): Target => (t.kind === 'teilung' ? { ...t, parts: t.parts.map((p, i) => ({ ...p, part: p.part ?? i })) } : t)
+    setDone((d) => ({ ...d, ...Object.fromEntries(items.map((i) => [i.lineId, numbered(i.target)])) }))
     const work = items.flatMap((i) => { const line = lines.find((l) => l.id === i.lineId)!; return partsOf(i.target, line).map((p) => ({ ...p, line })) })
     const credits = work.flatMap((p) => (p.target.kind === 'konto' ? [{ memberId: p.target.memberId, amount: p.amount, line: p.line, part: p.part }] : []))
     setBalances((b) => {
@@ -560,7 +562,7 @@ export function useLedger(onPayment?: (e: PaymentEvent) => void, seedInternal: I
       } else if (src?.kind === 'bank' && src.lineId && done[src.lineId]?.kind === 'teilung') {
         // Only this part is taken back: it becomes an open line of its own, the other parts keep their booking.
         const lineId = src.lineId, t = done[lineId], line = lines.find((l) => l.id === lineId)
-        const k = t.kind === 'teilung' ? t.parts.findIndex((p) => p.target.kind === 'konto' && p.target.memberId === memberId && Math.abs(p.amount - Math.abs(e.amount)) < 0.005) : -1
+        const k = t.kind === 'teilung' ? t.parts.findIndex((p, i) => p.target.kind === 'konto' && p.target.memberId === memberId && Math.abs(p.amount - Math.abs(e.amount)) < 0.005 && (src.part === undefined || (p.part ?? i) === src.part)) : -1
         if (t.kind !== 'teilung' || k < 0 || !line) return say(`Storno gebucht: ${eur(-e.amount)}`)
         const left = t.parts.filter((_, i) => i !== k)
         const rest = Math.round((line.amount - e.amount) * 100) / 100
