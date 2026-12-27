@@ -11,7 +11,7 @@ import { Field, field, useActor } from '../tickets/parts'
 import { captureProblem, EMPTY_CAPTURE, ReceiptCapture, toNewReceipt, type Captured } from './capture'
 import { DIFF_LABEL, dmOf, NO_RECEIPT_REASONS, ROUND_LIMIT, type Ledger, type LineDiff, type NoReceipt, type OwnReceipt, type OwnSignature } from './ledger'
 import { diffCents, firstSignerOf, LATER, receiptTarget, shareOf, STATEMENT } from './status'
-import { Dot, openReceiptFile } from './parts'
+import { cashLack, Dot, openReceiptFile } from './parts'
 import { useSuppliers } from './supplierStore'
 
 /** `ausgang`: the club's own document for money in (Ausgangsrechnung, Beitragsvorschreibung, payout report of the shop). */
@@ -67,7 +67,7 @@ export function ReceiptForm({ line, ledger, onClose, start, onSaved, remaining, 
     setNotDup(false)
   }
   const ccs = ledger.costCenters.filter((c) => !c.archived)
-  const cats = ledger.categories.filter((c) => !c.archived && c.type === 'Kosten')
+  const cats = ledger.categories.filter((c) => !c.archived && !c.internal && c.type === 'Kosten')
   const fuel = cat === 'k-fuel'
   const credit = kind === 'gutschrift'
   const dups = duplicatesOf(ledger, cap)
@@ -76,6 +76,7 @@ export function ReceiptForm({ line, ledger, onClose, start, onSaved, remaining, 
     ?? (!line && !paid ? 'Wie wird bezahlt?' : null)
     ?? (needsCoding && (!cc || !cat) ? 'Kostenstelle und Kostenart wählen.' : null)
     ?? (paid === 'kassa' && !cashId ? 'Kassa wählen.' : null)
+    ?? (paid === 'kassa' && !credit ? cashLack(ledger, cashId, num(cap.total)) : null)
     ?? (paid === 'privat' && !member ? 'Mitglied wählen, das bezahlt hat.' : null)
     ?? (dups.length > 0 && !notDup ? 'Mögliches Duplikat prüfen.' : null)
   const total = num(cap.total)
@@ -374,7 +375,7 @@ function DiffForm({ line, ledger, rest, onAdd }: { line: BankLine; ledger: Ledge
           {coded && (
             <div className="grid gap-2 sm:grid-cols-2">
               <select aria-label="Kostenstelle der Spesen" value={cc} onChange={(e) => setCc(e.target.value)} className={`${field} w-full`}>{ledger.costCenters.filter((c) => !c.archived).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-              <select aria-label="Kostenart der Spesen" value={cat} onChange={(e) => setCat(e.target.value)} className={`${field} w-full`}>{ledger.categories.filter((c) => !c.archived && c.type === 'Kosten').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+              <select aria-label="Kostenart der Spesen" value={cat} onChange={(e) => setCat(e.target.value)} className={`${field} w-full`}>{ledger.categories.filter((c) => !c.archived && !c.internal && c.type === 'Kosten').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             </div>
           )}
           <Button disabled={!why.trim()} onClick={() => onAdd({ kind: k, amount: rest / 100, reason: why.trim(), ...(coded ? { costCenterId: cc, categoryId: cat } : {}) })}>Als {DIFF_LABEL[k]} übernehmen</Button>

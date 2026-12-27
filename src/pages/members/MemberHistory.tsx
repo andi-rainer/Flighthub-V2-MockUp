@@ -6,8 +6,8 @@ import { useApp } from '../../state'
 import { Badge, Card, Segmented, usePaging } from '../../ui'
 import { KIND_LABEL } from './data'
 
-type Kind = 'Alle' | 'Formular' | 'Stammdaten' | 'Mitgliedschaft'
-const tone = { Formular: 'info', Stammdaten: 'neutral', Mitgliedschaft: 'warn' } as const
+type Kind = 'Alle' | 'Formular' | 'Stammdaten' | 'Mitgliedschaft' | 'Funktionen'
+const tone = { Formular: 'info', Stammdaten: 'neutral', Mitgliedschaft: 'warn', Funktionen: 'neutral' } as const
 /** "05.11.2026 14:12" or "Schriftführer, 22.10.2026" -> sortable "2026-11-05 14:12" */
 const iso = (s: string, fallbackTime = '09:00') => {
   const m = s.match(/(\d{2})\.(\d{2})\.(\d{4})(?: (\d{2}:\d{2}))?/)
@@ -37,7 +37,7 @@ export default function MemberHistory({ member }: { member: Member }) {
   const paging = usePaging(list, `${member.id}|${kind}`, [10, 25, 50])
   return (
     <div className="max-w-3xl space-y-3">
-      <Segmented<Kind> value={kind} onChange={setKind} options={[{ value: 'Alle', label: 'Alle' }, { value: 'Formular', label: 'Formulare' }, { value: 'Stammdaten', label: 'Stammdaten' }, { value: 'Mitgliedschaft', label: 'Mitgliedschaft' }]} />
+      <Segmented<Kind> value={kind} onChange={setKind} options={[{ value: 'Alle', label: 'Alle' }, { value: 'Formular', label: 'Formulare' }, { value: 'Stammdaten', label: 'Stammdaten' }, { value: 'Mitgliedschaft', label: 'Mitgliedschaft' }, { value: 'Funktionen', label: 'Funktionen' }]} />
       <Card className="divide-y divide-line overflow-hidden">
         {paging.rows.map((r) => (
           <div key={r.key} className="flex gap-4 px-5 py-3 text-sm">

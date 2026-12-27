@@ -7,12 +7,13 @@ import { Button, PageHeader, RowMenu } from '../ui'
 import Applications from './members/Applications'
 import { type AppKind } from './members/data'
 import Fees from './members/Fees'
+import DocSetup from './members/DocSetup'
 import Functions from './members/Functions'
 import List from './members/List'
 import ManualCreate from './members/ManualCreate'
 import Setup from './members/Setup'
 
-type Tab = 'liste' | 'antraege' | 'beitraege' | 'funktionen' | 'einstellungen'
+type Tab = 'liste' | 'antraege' | 'beitraege' | 'funktionen' | 'dokumente' | 'einstellungen'
 
 export default function Members() {
   const [params, setParams] = useSearchParams()
@@ -39,6 +40,7 @@ export default function Members() {
     { id: 'antraege', label: 'Anträge', badge: open },
     { id: 'beitraege', label: 'Beiträge' },
     ...(can('functions.view') ? [{ id: 'funktionen' as Tab, label: 'Funktionen und Rechte' }] : []),
+    ...(can('documents.definitions.manage') ? [{ id: 'dokumente' as Tab, label: 'Dokumente und Pflichten' }] : []),
     ...(can('settings.membership.manage') ? [{ id: 'einstellungen' as Tab, label: 'Mitgliedschaft einrichten' }] : []),
   ]
 
@@ -60,6 +62,7 @@ export default function Members() {
       {tab === 'antraege' && <Applications key={appsKey} preset={preset} initialOpen={openApp} onConsumed={() => { setPreset(null); setOpenApp(null) }} />}
       {tab === 'beitraege' && <Fees />}
       {tab === 'funktionen' && <Functions />}
+      {tab === 'dokumente' && can('documents.definitions.manage') && <DocSetup />}
       {tab === 'einstellungen' && <Setup />}
       <ManualCreate open={manual} onClose={() => setManual(false)} onAdmission={admit} />
     </>

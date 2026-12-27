@@ -8,7 +8,7 @@ import { flightNo, sportJumper, TODAY_ISO, useApp, type Load } from '../../state
 import { Button, Drawer, useConfirm } from '../../ui'
 import { flightText } from '../finance/cashDocs'
 import { useActor } from '../tickets/parts'
-import { capacityOf, dmy, sportPriceOn, type ManifestDay } from './data'
+import { capacityOf, dmy, memberPriceOn, type ManifestDay } from './data'
 import { useSettle } from './Settle'
 import { nowHm } from './settleStore'
 import { slots } from './slots'
@@ -30,7 +30,7 @@ export function LoadEditSheet({ day, load: l, focus, onClose, onDone }: { day: M
   const [ops, setOps] = useState<Record<string, Op>>({})
   const [picking, setPicking] = useState<string | null>(null)
   const [adds, setAdds] = useState<string[]>([])
-  const no = flightNo(loads, l), price = sportPriceOn(settings, day.date), cap = capacityOf(day.aircraft)
+  const no = flightNo(loads, l), priceOf = (id?: string) => memberPriceOn(settings, id, day.date), cap = capacityOf(day.aircraft)
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? id
   const sport = l.jumpers.filter((j) => j.kind === 'sport' && j.memberId)
   const settledFor = (memberId: string) => settle.done.find((s) => s.memberId === memberId && s.loadIds.includes(l.id))
@@ -40,7 +40,7 @@ export function LoadEditSheet({ day, load: l, focus, onClose, onDone }: { day: M
   const pick = (allowFor?: string) => (
     <MemberPicker ariaLabel={allowFor ? `Tauschen gegen (statt ${nameOf(allowFor)})` : `Auf Flug ${no} nachtragen`} className="w-full" value="" placeholder={allowFor ? 'Tauschen gegen …' : 'Nachtragen …'}
       onChange={(id) => { if (!id) return; if (allowFor) { setOps((o) => ({ ...o, [allowFor]: { kind: 'tausch', to: id } })); setPicking(null) } else setAdds((a) => [...a, id]) }}
-      allow={(m) => memberCan(m.id, 'manifest.jumps.sport') && !taken.has(m.id)}
+      can="manifest.jumps.sport" allow={(m) => !taken.has(m.id)}
       rank={(m) => (checkedIn.includes(m.id) ? 0 : 1)} rankHint="Am Platz zuerst" info={(m) => (checkedIn.includes(m.id) ? 'am Platz' : undefined)} />
   )
 
@@ -50,9 +50,9 @@ export function LoadEditSheet({ day, load: l, focus, onClose, onDone }: { day: M
   const effects = [
     ...outs.map((j) => {
       const st = settledFor(j.memberId!)
-      return st ? `${j.name} war schon abgerechnet: ${eur(st.loadIds.length ? st.price / st.loadIds.length : price)} zurück aufs Konto` : `${j.name} wird für Flug ${no} nicht verrechnet`
+      return st ? (st.cardJumps ? `${j.name} war schon abgerechnet: Sprung zurück auf die Sprungkarte` : `${j.name} war schon abgerechnet: ${eur(st.loadIds.length ? st.price / st.loadIds.length : priceOf(j.memberId))} zurück aufs Konto`) : `${j.name} wird für Flug ${no} nicht verrechnet`
     }),
-    ...incoming.map((id) => `${nameOf(id)} wird 1 Sprung mehr verrechnet (${eur(price)})`),
+    ...incoming.map((id) => `${nameOf(id)} wird 1 Sprung mehr verrechnet (${eur(priceOf(id))})`),
   ]
   const changed = outs.length + incoming.length > 0
 
@@ -63,9 +63,9 @@ export function LoadEditSheet({ day, load: l, focus, onClose, onDone }: { day: M
       if (!op) return [j]
       if (op.kind === 'raus') return []
       const m = members.find((x) => x.id === op.to)
-      return m ? [sportJumper(m, weights[m.id], price)] : []
+      return m ? [sportJumper(m, weights[m.id], priceOf(m.id))] : []
     }
-    const added = adds.map((id) => members.find((m) => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m).map((m) => sportJumper(m, weights[m.id], price))
+    const added = adds.map((id) => members.find((m) => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m).map((m) => sportJumper(m, weights[m.id], priceOf(m.id)))
     const nextJumpers = [...l.jumpers.flatMap(swapIn), ...added]
     setLoads((ls) => ls.map((x) => (x.id === l.id ? { ...x, jumpers: nextJumpers, log: [...(x.log ?? []), { at: TODAY_ISO, time: at, by: actor, text: headline.replace(`Flug ${no}: `, '') }] } : x)))
     // Already settled for this flight: the seat goes back as a difference booking; the flights left keep their text.

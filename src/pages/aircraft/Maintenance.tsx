@@ -1,7 +1,7 @@
 import { ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { ActionPanel, Badge, Button, ConfirmDelete, Drawer, field, Field, Row, Section } from '../../ui'
-import { TODAY_ISO } from '../../state'
+import { TODAY_ISO, useApp } from '../../state'
 import { addMonthsIso, dueList, type MaintItem } from './data'
 import { dec, dmy, fmt, toneText, useAircraft } from './parts'
 
@@ -10,10 +10,11 @@ const interval = (m: MaintItem) => [m.intervalHours ? `alle ${fmt(m.intervalHour
 
 /** Recurring maintenance by flight hours and/or date, and the history of what was done. */
 export default function Maintenance({ id }: { id: string }) {
-  const { d, mayEdit, edit } = useAircraft(id)
+  const { d, mayEdit } = useAircraft(id)
+  const { aircraftRules } = useApp()
   const [open, setOpen] = useState<MaintItem | 'new' | null>(null)
   const [adding, setAdding] = useState(false)
-  const due = new Map(dueList(d, TODAY_ISO).filter((x) => x.kind === 'Wartung').map((x) => [x.id, x]))
+  const due = new Map(dueList(d, TODAY_ISO, aircraftRules).filter((x) => x.kind === 'Wartung').map((x) => [x.id, x]))
   return (
     <div className="space-y-4">
       <Section title="Wartungsintervalle" action={mayEdit && <Button onClick={() => setOpen('new')}><Plus size={14} /> Wartung planen</Button>}>

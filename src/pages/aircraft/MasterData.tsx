@@ -1,12 +1,7 @@
 import { X } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { eur } from '../../data'
-import { computeResults } from '../finance/results'
-import { TODAY_ISO } from '../../state'
-import { areaOn } from '../../modules'
-import { useApp } from '../../state'
-import { Badge, Row, Section, field } from '../../ui'
+import { Badge, Row, Section, Switch, field } from '../../ui'
+import { COUNTER_NAME } from '../logbook/sequence'
 import { useAircraft } from './parts'
 
 /** A text that is saved when the field is left. */
@@ -26,6 +21,7 @@ export function MasterData({ id }: { id: string }) {
       <Row label="Typ">{ac.type}</Row>
       <Row label="Einsatz">{ac.uses.map((u) => <Badge key={u} tone="info">{u}</Badge>)}</Row>
       <Row label="Treibstoff"><TextField label="Treibstoff" value={d.fuelType} disabled={!mayEdit} onSave={(v) => edit((x) => ({ ...x, fuelType: v }))} /></Row>
+      {(['hobbs', 'tach'] as const).map((k) => <Row key={k} label={`Stundenzähler ${COUNTER_NAME[k]}`} hint="bei jedem Flug erfassen"><Switch checked={!!d.counters?.[k]} disabled={!mayEdit} label={`Stundenzähler ${COUNTER_NAME[k]}`} onChange={(v) => edit((x) => ({ ...x, counters: { ...x.counters, [k]: v } }))} /></Row>)}
       <div className="px-5 py-3">
         <div className="mb-2 text-sm font-medium">Ausrüstung</div>
         <div className="flex flex-wrap items-center gap-2">
@@ -34,21 +30,6 @@ export function MasterData({ id }: { id: string }) {
           {mayEdit && <input aria-label="Ausrüstung hinzufügen" value={item} onChange={(e) => setItem(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} onBlur={add} placeholder="+ hinzufügen" className="h-7 w-36 rounded-full border border-dashed border-line bg-transparent px-3 text-xs outline-none focus:border-brand" />}
         </div>
       </div>
-    </Section>
-  )
-}
-
-/** What the aircraft costs per hour, from the books, and the prices of the operation kinds. */
-export function Costs({ id }: { id: string }) {
-  const { ac } = useAircraft(id)
-  const { kinds, modules, ledger, entries } = useApp()
-  const year = String(Number(TODAY_ISO.slice(0, 4)) - 1)
-  const cover = computeResults(ledger, entries, year).aircraft.find((a) => a.reg === ac.reg)?.coverPerHour
-  return (
-    <Section title="Kosten">
-      <Row label={`Kostendeckender Satz ${year}`} hint="Kosten des Jahres durch Flugstunden laut Bordbuch"><span className="text-lg font-semibold tabular-nums">{cover ? eur(cover) : '–'} <span className="text-sm font-normal text-muted">pro Stunde</span></span></Row>
-      {kinds.filter((k) => k.rates[ac.reg] !== undefined && areaOn(modules, k.area)).map((k) => <Row key={k.id} label={k.name}><span className="tabular-nums">{eur(k.rates[ac.reg])} je Minute</span></Row>)}
-      <div className="px-5 py-3 text-sm"><Link to="/verein?tab=betriebsarten" className="font-medium text-brand hover:underline">Preise unter Vereinseinstellungen, Betriebsarten</Link></div>
     </Section>
   )
 }

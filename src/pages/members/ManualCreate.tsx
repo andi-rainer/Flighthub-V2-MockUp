@@ -3,10 +3,12 @@ import { AlertTriangle } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { eur, type Member } from '../../data'
-import { useApp } from '../../state'
-import { Banner, Button, Drawer } from '../../ui'
+import { TODAY_ISO, useApp } from '../../state'
+import { Banner, Button, Drawer, Segmented } from '../../ui'
 import { useSession } from '../../session/session'
 import { fmtDate, parseDate } from './data'
+import { newInvite } from './invite'
+import { useActor } from '../tickets/parts'
 
 const inp = 'h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-brand'
 const reasons = ['Test des Systems', 'Schulung oder Vorführung', 'Datenübernahme aus dem alten System', 'Vorstandsbeschluss']
@@ -18,7 +20,9 @@ const reasons = ['Test des Systems', 'Schulung oder Vorführung', 'Datenübernah
  */
 export default function ManualCreate({ open, onClose, onAdmission }: { open: boolean; onClose: () => void; onAdmission: () => void }) {
   const nav = useNavigate()
-  const { types, addMember } = useApp()
+  const { types, addMember, setInvite } = useApp()
+  const actor = useActor()
+  const [via, setVia] = useState<'mail' | 'link'>('mail')
   const { guarded } = useSession()
   const choices = types.filter((t) => !t.checkin)
   const [first, setFirst] = useState('')
@@ -41,6 +45,7 @@ export default function ManualCreate({ open, onClose, onAdmission }: { open: boo
     const at = fmtDate(parseDate(from))
     const m: Member = { id: `m-${Date.now()}`, type: 'ord', name, functions: [], balance: 0, membership: 'aktiv', docs: [], manual: { reason: reason.trim(), at, by: 'Du' } }
     addMember(m, type!.id, { first: first.trim(), last: last.trim(), email: email.trim() }, { from: at, reason: reason.trim() })
+    setInvite(m.id, newInvite(via, actor, TODAY_ISO))
     setCreated({ id: m.id, name })
     setPhase('done')
   })
@@ -51,13 +56,13 @@ export default function ManualCreate({ open, onClose, onAdmission }: { open: boo
         : phase === 'confirm' ? <div className="flex gap-2"><Button size="lg" onClick={() => { setPhase('form'); setSure(false) }}>Zurück</Button><Button variant="danger" size="lg" className="flex-1" disabled={!sure} onClick={apply}>Jetzt ohne Formular anlegen</Button></div>
         : <div className="flex gap-2"><Button size="lg" onClick={close}>Fertig</Button><Button variant="primary" size="lg" className="flex-1" onClick={() => { const id = created!.id; close(); nav(`/mitglieder/${id}`) }}>Akte öffnen</Button></div>}>
       {phase === 'done' ? (
-        <Banner>Angelegt: {created?.name}. Eine Einladung mit Zugangslink ging an {email.trim()}. Die Ausnahme steht mit Grund und deinem Namen im Verlauf der Person.</Banner>
+        <Banner>Angelegt: {created?.name}. {via === 'mail' ? `Die Einladung ging an ${email.trim()}.` : 'Den Link zur Einladung kopierst du in der Akte.'} Die Ausnahme steht mit Grund und deinem Namen im Verlauf der Person.</Banner>
       ) : phase === 'confirm' ? (
         <div className="space-y-4">
           <Banner tone="warn"><span className="flex items-start gap-2"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><span>Bitte noch einmal prüfen. Ohne Formular gibt es <b>keine Unterschrift und kein PDF</b>. Das ist die Ausnahme.</span></span></Banner>
           <div className="divide-y divide-line rounded-xl border border-line text-sm">
             <Row k="Person" v={name} />
-            <Row k="E-Mail (Einladung)" v={email.trim()} />
+            <Row k="Einladung" v={via === 'mail' ? `per Mail an ${email.trim()}` : 'als Link, in der Akte zu kopieren'} />
             <Row k="Mitgliedschaft" v={`${type?.name} · ${eur(type?.amount ?? 0)}`} />
             <Row k="Mitglied ab" v={fmtDate(parseDate(from))} />
             <div className="px-4 py-3"><div className="text-muted">Grund</div><div className="mt-0.5 font-medium">{reason.trim()}</div></div>
@@ -74,7 +79,8 @@ export default function ManualCreate({ open, onClose, onAdmission }: { open: boo
               <label className="text-sm font-medium">Vorname<input value={first} onChange={(e) => setFirst(e.target.value)} className={clsx(inp, 'mt-1')} /></label>
               <label className="text-sm font-medium">Nachname<input value={last} onChange={(e) => setLast(e.target.value)} className={clsx(inp, 'mt-1')} /></label>
             </div>
-            <label className="block text-sm font-medium">E-Mail für die Einladung<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.at" className={clsx(inp, 'mt-1')} /></label>
+            <label className="block text-sm font-medium">E-Mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.at" className={clsx(inp, 'mt-1')} /></label>
+            <div><div className="mb-1 text-sm font-medium">Einladung</div><Segmented value={via} onChange={setVia} options={[{ value: 'mail', label: 'Per Mail senden' }, { value: 'link', label: 'Link selbst weitergeben' }]} /></div>
           </section>
 
           <section className="space-y-2">

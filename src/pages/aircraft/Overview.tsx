@@ -1,6 +1,6 @@
 import { BookOpen, Calculator, CalendarDays } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Badge, Row, Section, Stat } from '../../ui'
+import { Badge, Button, Row, Section, Stat } from '../../ui'
 import { TODAY_ISO, useApp } from '../../state'
 import { dueList, type Due } from './data'
 import { dmy, fmt, toneText, UsedBar, useAircraft } from './parts'
@@ -10,8 +10,9 @@ type Tab = Due['tab']
 /** First tab: the numbers, everything that is due next (maintenance, components, documents in ONE list) and the usual ways on. */
 export default function Overview({ id, onTab }: { id: string; onTab: (t: Tab) => void }) {
   const { ac, d, c } = useAircraft(id)
-  const { modules } = useApp()
-  const due = dueList(d, TODAY_ISO)
+  const { modules, aircraftRules, entries, patchEntry, can } = useApp()
+  const defects = entries.filter((e) => e.aircraft === ac.reg && e.defect && !e.defectDone)
+  const due = dueList(d, TODAY_ISO, aircraftRules)
   const next = due[0]
   const links = [
     { to: `/flugzeuge/${ac.id}/rechner`, icon: Calculator, label: 'Masse und Schwerpunkt rechnen' },
@@ -26,6 +27,11 @@ export default function Overview({ id, onTab }: { id: string; onTab: (t: Tab) =>
         <Stat label="Nächste Fälligkeit" value={next ? next.name : '–'} hint={next?.label} tone={next?.tone === 'bad' ? 'bad' : undefined} />
         <Stat label="Leermasse und Leer-CG" value={d.emptyKg ? `${c.massText(d.emptyKg)} · ${c.lengthText(d.emptyArm, 2)}` : 'nicht erfasst'} />
       </div>
+      {defects.length > 0 && (
+        <Section title="Gemeldete Mängel">
+          {defects.map((e) => <Row key={e.id} label={e.defect} hint={`${e.date} · ${e.pilot}`}>{can('aircraft.maintenance.manage') && <Button onClick={() => patchEntry(e.id, { defectDone: true })}>Behoben</Button>}</Row>)}
+        </Section>
+      )}
       <Section title="Fälligkeiten">
         {due.map((x) => (
           <Row key={`${x.kind}-${x.id}`} onClick={() => onTab(x.tab)} label={<span className="flex flex-wrap items-center gap-2">{x.name}<Badge>{x.kind}</Badge>{x.blocks && x.tone === 'bad' && <Badge tone="bad">Sperrt Reservierungen</Badge>}</span>}>

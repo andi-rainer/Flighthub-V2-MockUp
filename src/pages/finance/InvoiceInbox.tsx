@@ -1,5 +1,6 @@
 import { Copy, Loader2, Mail, Smartphone, Upload } from 'lucide-react'
 import { useState } from 'react'
+import { useApp } from '../../state'
 import { Badge, Button, Card, Drawer, RowMenu, usePaging } from '../../ui'
 import { dmy } from '../manifest/data'
 import { fakeRead } from './capture'
@@ -16,11 +17,12 @@ const icon = (from: string) => (from === 'Handy-Scan' ? <Smartphone size={14} />
  */
 export default function Inbox({ ledger }: { ledger: Ledger }) {
   const inbox = useInbox()
+  const may = useApp().can('billing.bank.manage')
   const [open, setOpen] = useState<InboxItem | null>(null)
   const [discard, setDiscard] = useState<InboxItem | null>(null)
   const [copied, setCopied] = useState(false)
   const paging = usePaging(inbox.list, String(inbox.list.length))
-  const check = (x: InboxItem) => { if (!x.read) inbox.readNow(x.id); setOpen(x) }
+  const check = (x: InboxItem) => { if (!may) return openReceiptFile(x.file); if (!x.read) inbox.readNow(x.id); setOpen(x) }
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -39,8 +41,8 @@ export default function Inbox({ ledger }: { ledger: Ledger }) {
               </div>
               {dup && <Badge tone="bad">Mögliches Duplikat</Badge>}
               {x.read ? <span className="w-24 text-right font-semibold tabular-nums">€ {x.read.total}</span> : <span className="inline-flex items-center gap-1.5 text-xs text-muted"><Loader2 size={13} className="animate-spin" /> Noch nicht gelesen</span>}
-              <Button variant="primary" onClick={() => check(x)}>Daten prüfen</Button>
-              <RowMenu actions={[{ label: 'Datei öffnen', onSelect: () => openReceiptFile(x.file) }, { label: 'Verwerfen', danger: true, onSelect: () => setDiscard(x) }]} />
+              {may && <Button variant="primary" onClick={() => check(x)}>Daten prüfen</Button>}
+              <RowMenu actions={[{ label: 'Datei öffnen', onSelect: () => openReceiptFile(x.file) }, ...(may ? [{ label: 'Verwerfen', danger: true, onSelect: () => setDiscard(x) }] : [])]} />
             </div>
           )
         })}

@@ -1,4 +1,4 @@
 import type { Jumper } from '../../data'
 
-/** Places a person takes on a load: a tandem pair takes 2. */
-export const slots = (js: Jumper[]) => js.reduce((n, j) => n + (j.kind === 'tandem' ? 2 : 1), 0)
+/** Places taken on a load: a tandem pair takes 2. Who did not show up pays the place, but it may be filled again. */
+export const slots = (js: Jumper[]) => js.reduce((n, j) => n + (j.noShow ? 0 : j.kind === 'tandem' ? 2 : 1), 0)

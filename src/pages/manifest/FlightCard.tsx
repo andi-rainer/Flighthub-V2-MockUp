@@ -8,9 +8,10 @@ import { useApp, type Load, type LoadStatus } from '../../state'
 import { Badge, Button, Card, Drawer, RowMenu } from '../../ui'
 import { paxTone, type PaxTone } from '../aircraft/data'
 import AfpPdf from '../afp/AfpPdf'
-import { flightPath } from '../FlightPage'
-import { dmy, type ManifestDay } from './data'
+import { flightPath, loadChanged } from '../FlightPage'
+import { dmy, guestKg, type ManifestDay } from './data'
 import { slots } from './slots'
+import StrikeDrawer from './Strike'
 import { LoadEditLink } from './LoadEdit'
 import { MasterPick } from './TandemMaster'
 import { GuestPayDrawer, PayBadge, useGuestPay } from './GuestPayment'
@@ -35,7 +36,7 @@ interface Props {
  * the pilot's: the manifest only shows its state and never prepares it.
  */
 export default function FlightCard({ load: l, no, day, capacity, fits, dropping, onPlace, onAuto, onDrop }: Props) {
-  const { afps, bookings, loads, setLoads, can, memberCan, paxLimits, branding, afpConfig, aircraftData } = useApp()
+  const { afps, bookings, loads, setLoads, can, memberCan, paxLimits, branding, afpConfig, aircraftData, settings } = useApp()
   const [pdf, setPdf] = useState(false)
   const [payFor, setPayFor] = useState<TandemBooking | null>(null)
   const guestPay = useGuestPay()
@@ -50,16 +51,19 @@ export default function FlightCard({ load: l, no, day, capacity, fits, dropping,
   const aboard = l.jumpers.filter((j) => !j.noShow)
   const kg = aboard.reduce((n, j) => n + (j.weight ?? 0), 0), noWeight = aboard.filter((j) => !j.weight).length
   const tone: PaxTone = limits ? paxTone(kg, limits) : 'ok'
+  const stale = loadChanged(l, afp, (id) => members.find((m) => m.id === bookings.find((b) => b.id === id)?.masterId))
   const needsAfp = afpConfig.enabled && l.jumpers.length > 0 && l.status !== 'gelandet' && running
   const guestOf = (id?: string) => bookings.find((b) => b.id === id)
   // A tandem guest who has not checked in yet has no signed contract: the flight cannot leave without them.
-  const absent = l.jumpers.filter((j) => j.kind === 'tandem' && !guestOf(j.bookingId)?.checkin)
+  const absent = l.jumpers.filter((j) => j.kind === 'tandem' && !j.noShow && !guestOf(j.bookingId)?.checkin)
   // Every tandem needs a master, and one master flies one guest per flight.
   const tandems = l.jumpers.filter((j) => j.kind === 'tandem' && !j.noShow)
   const noMaster = tandems.filter((j) => !guestOf(j.bookingId)?.masterId)
-  const unpaid = tandems.filter((j) => { const g = guestOf(j.bookingId); return g && guestPay.of(g).state === 'offen' })
+  const unpaid = tandems.filter((j) => { const g = guestOf(j.bookingId); const p = g && guestPay.of(g); return p && (p.state === 'offen' || (p.state === 'vor_ort' && !!p.item)) })
   const doubled = [...new Set(tandems.map((j) => guestOf(j.bookingId)?.masterId).filter((id, i, all): id is string => !!id && all.indexOf(id) !== i))]
-  const blockers = [absent.length > 0 && 'Check-in', noMaster.length > 0 && 'Tandemmaster', doubled.length > 0 && 'Tandemmaster doppelt', unpaid.length > 0 && 'Zahlung'].filter(Boolean) as string[]
+  const noTicket = tandems.filter((j) => { const g = guestOf(j.bookingId); const p = g && guestPay.of(g); return p && p.state === 'vor_ort' && !p.item })
+  const [striking, setStriking] = useState(false)
+  const blockers = [!l.pilotId && 'Pilot', noTicket.length > 0 && 'Ticket', absent.length > 0 && 'Check-in', noMaster.length > 0 && 'Tandemmaster', doubled.length > 0 && 'Tandemmaster doppelt', unpaid.length > 0 && 'Zahlung'].filter(Boolean) as string[]
   const advance = () => setLoads((ls) => ls.map((x) => (x.id === l.id ? { ...x, status: nextStatus[x.status] } : x)))
   const patch = (p: Partial<Load>) => setLoads((ls) => ls.map((x) => (x.id === l.id ? { ...x, ...p } : x)))
   const patchJumper = (id: string, p: { noShow: boolean }) => setLoads((ls) => ls.map((x) => (x.id === l.id ? { ...x, jumpers: x.jumpers.map((y) => (y.id === id ? { ...y, ...p } : y)) } : x)))
@@ -80,17 +84,17 @@ export default function FlightCard({ load: l, no, day, capacity, fits, dropping,
               className="w-[5.5rem] rounded-md border border-transparent bg-transparent px-1 font-normal text-muted enabled:hover:border-line enabled:focus:border-brand disabled:opacity-100" />
           </div>
           <span className="flex items-center gap-1.5">
-            {needsAfp && (afp ? <Badge tone="ok">AFP ✓</Badge> : <Link to={flightPath({ kind: 'load', loadId: l.id })} title="AFP öffnen" className="hover:opacity-70"><Badge>AFP offen</Badge></Link>)}
+            {needsAfp && (afp ? (stale ? <Badge tone="warn">AFP überholt</Badge> : <Badge tone="ok">AFP ✓</Badge>) : <Link to={flightPath({ kind: 'load', loadId: l.id })} title="AFP öffnen" className="hover:opacity-70"><Badge>AFP offen</Badge></Link>)}
             <Badge tone={statusTone[l.status]}>{statusLabel[l.status]}{landed && afp && ` · ${afp.times?.ld ?? afp.releasedAt}`}</Badge>
             {landed && proof && <button onClick={() => setPdf(true)} title="M&B-Nachweis öffnen" aria-label="M&B-Nachweis öffnen" className="grid h-7 w-7 place-items-center rounded-md text-muted hover:bg-slate-100 hover:text-ink"><FileText size={15} /></button>}
-            {mayDelete && !locked && l.jumpers.length === 0 && <RowMenu actions={[{ label: 'Flug löschen', danger: true, onSelect: () => setLoads((ls) => ls.filter((x) => x.id !== l.id)) }]} />}
+            {mayDelete && !locked && <RowMenu actions={[{ label: 'Flug streichen', danger: true, onSelect: () => setStriking(true) }]} />}
           </span>
         </div>
         <div className="mt-2 flex items-center gap-2 text-sm">
           <span className="text-muted">Pilot</span>
           {locked || !mayFlights ? <span className="font-medium">{members.find((m) => m.id === l.pilotId)?.name ?? '–'}</span> : (
             <MemberPicker ariaLabel="Pilot" className="flex-1" value={l.pilotId} placeholder="Pilot wählen" onChange={(id) => patch({ pilotId: id || undefined })}
-              allow={(m) => memberCan(m.id, 'manifest.flights.pilot') || m.id === l.pilotId}
+              can="manifest.flights.pilot"
               rank={(m) => flightsToday(m.id)} rankHint="Wenigste Flüge heute zuerst" info={(m) => `${flightsToday(m.id)} Flüge heute`} />
           )}
           {!l.pilotId && <Badge tone="warn">Pilot fehlt</Badge>}
@@ -104,6 +108,7 @@ export default function FlightCard({ load: l, no, day, capacity, fits, dropping,
               <li key={j.id} className={clsx('flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg px-3 text-sm', j.kind === 'tandem' ? 'py-1.5' : 'min-h-10', j.noShow ? 'border border-dashed border-warn bg-surface text-muted' : j.kind === 'tandem' && !guest?.checkin ? 'border border-dashed border-warn bg-surface' : 'bg-slate-50')}>
                 <span className="min-w-0 flex-1 truncate">{j.name} <span className="text-xs text-muted">{j.weight ? `${j.weight} kg` : ''}</span></span>
                 {j.noShow && <Badge tone="warn">Platz bezahlt</Badge>}
+                {j.kind === 'tandem' && guestKg(settings, guest?.weight) && <Badge tone={guestKg(settings, guest?.weight)!.tone}>{guestKg(settings, guest?.weight)!.label}</Badge>}
                 {j.kind === 'tandem' && (guest?.checkin ? <Badge tone="ok">Vertrag ✓</Badge> : <Badge tone="warn">Check-in fehlt</Badge>)}
                 {!locked && j.kind === 'sport' && mayRemove && (
                   <RowMenu actions={[
@@ -139,13 +144,13 @@ export default function FlightCard({ load: l, no, day, capacity, fits, dropping,
             <b>AFP {afp.status === 'Gelandet' ? 'gelandet' : 'freigegeben'}</b> um {afp.releasedAt}{afp.release && afp.data && <> · <button onClick={() => setPdf(true)} className="underline hover:no-underline">M&B-PDF</button></>}
           </div>
         )}
-        {aboard.length > 0 && !landed && (
+        {aboard.length > 0 && !landed && !!limits?.max && (
           <div title="Summe der eingetragenen Gewichte der Springer, ohne Ausrüstung und Tandem-Master" className={clsx('mt-3 rounded-lg px-3 py-1.5 text-xs', { ok: 'bg-ok-soft text-ok', yellow: 'bg-warn-soft text-amber-900', orange: 'bg-orange-100 text-orange-800', red: 'bg-bad-soft text-bad' }[tone])}>
             Springer gesamt <b>{kg} kg</b>{limits && <> · max. {limits.max} kg</>}{noWeight > 0 && <> · Gewicht fehlt bei {noWeight}</>}
           </div>
         )}
         {landed && running && <div className="mt-2 flex justify-end"><LoadEditLink day={day} load={l} /></div>}
-        {l.status === 'geplant' && running && blockers.length > 0 && <p className="mt-3 text-xs text-warn">Vor dem Boarding offen: {blockers.join(', ')}</p>}
+        {l.status === 'geplant' && running && l.jumpers.length > 0 && blockers.length > 0 && <p className="mt-3 text-xs text-warn">Vor dem Boarding offen: {blockers.join(', ')}</p>}
         <div className="mt-3 flex gap-2">
           {fits && <Button variant="primary" size="lg" className="flex-1" onClick={onPlace}>Hier einsetzen</Button>}
           {!fits && !locked && onAuto && l.status === 'geplant' && <Button size="lg" onClick={onAuto}><Wand2 size={16} /> Auffüllen</Button>}
@@ -154,6 +159,7 @@ export default function FlightCard({ load: l, no, day, capacity, fits, dropping,
           )}
         </div>
       </div>
+      {striking && <StrikeDrawer day={day} load={l} onClose={() => setStriking(false)} />}
       {payFor && <GuestPayDrawer booking={payFor} onClose={() => setPayFor(null)} />}
       {afp?.release && afp.data && (
         <Drawer open={pdf} title={`M&B-Nachweis · Flug ${no}`} size="xl" onClose={() => setPdf(false)}>

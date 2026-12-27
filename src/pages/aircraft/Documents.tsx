@@ -24,11 +24,11 @@ function openDoc(file: string, url?: string) {
  */
 export default function Documents({ id }: { id: string }) {
   const { d } = useAircraft(id)
-  const { docVersioning, can } = useApp()
+  const { docVersioning, can, aircraftRules } = useApp()
   const mayEdit = can('aircraft.documents.upload')
   const [filter, setFilter] = useState<Filter>('alle')
   const [open, setOpen] = useState<AcDoc | 'new' | null>(null)
-  const state = (x: AcDoc) => docState(x, TODAY_ISO)
+  const state = (x: AcDoc) => docState(x, TODAY_ISO, aircraftRules)
   const list = [...d.docs].filter((x) => filter === 'alle' || (filter === 'bald' ? state(x).tone === 'warn' : state(x).tone === 'bad')).sort((a, b) => (a.expires ?? '9999').localeCompare(b.expires ?? '9999'))
   const count = (f: Filter) => d.docs.filter((x) => (f === 'bald' ? state(x).tone === 'warn' : state(x).tone === 'bad')).length
   return (

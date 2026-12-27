@@ -3,13 +3,13 @@ import { ChevronLeft, ChevronRight, Plane, Plus } from 'lucide-react'
 import { useState, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { dayIso, dayShort, fmtAbs, hmOf, toAbs } from '../dates'
-import { aircraft, members } from '../data'
+import { aircraft, eur, members } from '../data'
 import { TODAY_ISO, useApp, type Reservation } from '../state'
 import { groundedReason } from './aircraft/data'
 import { Banner, Button, Drawer, PageHeader } from '../ui'
 import { flightKey, flightPath } from './FlightPage'
 
-const START = 6, END = 22 // visible hours per day, the night is hidden (as in V1)
+const START = 6, END = 22 // visible hours per day, the night is hidden
 const RANGE = END - START
 const PAGE = 7 // days per page
 const NOW = 13 // the dummy's "now" on day 0
@@ -22,7 +22,7 @@ const fmtH = (h: number) => hmOf(h)
 interface Form { id?: number; aircraft: string; fromDate: string; fromTime: string; toDate: string; toTime: string }
 
 /**
- * V1 layout: the days are stacked below each other, every day shows one lane per aircraft over the same time axis.
+ * Layout: the days are stacked below each other, every day shows one lane per aircraft over the same time axis.
  * A reservation can span days (arrows at the cut edges), one person can hold several, a clash puts the newer one on
  * standby (stacked under the active block). Click an empty lane to reserve at that time; your own block opens the
  * flight page ("Flug beginnen"); the pencil edits it.
@@ -30,7 +30,7 @@ interface Form { id?: number; aircraft: string; fromDate: string; fromTime: stri
  */
 export default function Reservations() {
   const nav = useNavigate()
-  const { persona, can, reservations: res, setReservations: setRes, afps, afpConfig, modules, aircraftData } = useApp()
+  const { persona, can, reservations: res, setReservations: setRes, afps, afpConfig, modules, aircraftData, aircraftRules, ledger } = useApp()
   const me = members.find((m) => m.id === persona.memberId)!
   const [offset, setOffset] = useState(0)
   const [count, setCount] = useState(PAGE)
@@ -58,6 +58,8 @@ export default function Reservations() {
     if (!form) return
     const from = toAbs(form.fromDate, form.fromTime), to = toAbs(form.toDate, form.toTime)
     if (to <= from) return setErr('Das Ende muss nach dem Beginn liegen.')
+    if (aircraftRules.maxHours && to - from > aircraftRules.maxHours) return setErr(`Eine Reservierung dauert höchstens ${aircraftRules.maxHours} Stunden.`)
+    if (aircraftRules.leadDays && from / 24 > aircraftRules.leadDays) return setErr(`Reservieren geht höchstens ${aircraftRules.leadDays} Tage im Voraus.`)
     setErr(null)
     const clash = res.find((r) => r.id !== form.id && r.aircraft === form.aircraft && !r.standby && r.from < to && r.to > from)
     const id = form.id ?? Date.now()
@@ -164,7 +166,7 @@ export default function Reservations() {
                       className={clsx('relative flex-1', away ? 'cursor-not-allowed' : 'cursor-cell hover:bg-slate-50/70')}>
                       {hourTicks.map((h) => <div key={h} className="pointer-events-none absolute bottom-0 top-0 w-px bg-slate-900/[0.05]" style={{ left: `${pct(h)}%` }} />)}
                       {today && <div className="pointer-events-none absolute bottom-0 top-0 w-px bg-brand/50" style={{ left: `${pct(NOW)}%` }} />}
-                      {away && <div className="absolute inset-0 grid place-items-center bg-warn-soft text-[11px] text-warn">{a.status === 'wartung' ? 'in Wartung bis 24.11.' : `${reason}, keine Reservierung möglich`}</div>}
+                      {away && <div className="absolute inset-0 grid place-items-center bg-warn-soft text-[11px] text-warn">{`Gesperrt: ${reason}`}</div>}
                       {lane.filter((r) => !r.standby).map((r) => block(r, d, ACTIVE_TOP, ACTIVE_H))}
                       {standbys.map((r, i) => block(r, d, STANDBY_TOP + i * (STANDBY_H + STANDBY_GAP), STANDBY_H, i + 1))}
                     </div>
@@ -180,20 +182,20 @@ export default function Reservations() {
         <Button onClick={() => setCount(count + PAGE)}>Weitere {PAGE} Tage</Button>
       </div>
 
-      <DrawerForm form={form} setForm={setForm} err={err} save={save} remove={remove} />
+      <DrawerForm low={(ledger.balances[me.id] ?? 0) < ledger.accountRules.remindBelow ? ledger.balances[me.id] : undefined} form={form} setForm={setForm} err={err} save={save} remove={remove} />
     </>
   )
 }
 
 
-function DrawerForm({ form, setForm, err, save, remove }: { form: Form | null; setForm: (f: Form | null) => void; err: string | null; save: () => void; remove: () => void }) {
+function DrawerForm({ low, form, setForm, err, save, remove }: { /** The own Betriebskonto is deeper in the minus than the club allows: shown, never a lock. */ low?: number; form: Form | null; setForm: (f: Form | null) => void; err: string | null; save: () => void; remove: () => void }) {
   const { aircraftData } = useApp()
   return (
     <Drawer open={!!form} title={form?.id ? 'Reservierung bearbeiten' : 'Flugzeug reservieren'} onClose={() => setForm(null)}
       footer={form && <div className="flex gap-2"><Button variant="primary" size="lg" className="flex-1" onClick={save}>{form.id ? 'Speichern' : 'Reservieren'}</Button>{form.id && <Button variant="danger" size="lg" onClick={remove}>Löschen</Button>}</div>}>
       {form && (
         <div className="space-y-4 text-sm">
-          <label className="block font-medium">Flugzeug<select value={form.aircraft} onChange={(e) => setForm({ ...form, aircraft: e.target.value })} className="mt-1 h-11 w-full rounded-lg border border-line px-3">{aircraft.filter((a) => groundedReason(a.status, aircraftData[a.id], TODAY_ISO) === null || a.reg === form.aircraft).map((a) => <option key={a.id}>{a.reg}</option>)}</select></label>
+          <label className="block font-medium">Flugzeug<select value={form.aircraft} onChange={(e) => setForm({ ...form, aircraft: e.target.value })} className="mt-1 h-11 w-full rounded-lg border border-line px-3">{aircraft.map((a) => { const why = groundedReason(a.status, aircraftData[a.id], TODAY_ISO); return <option key={a.id} value={a.reg} disabled={!!why && a.reg !== form.aircraft}>{a.reg}{why ? ` · gesperrt: ${why}` : ''}</option> })}</select></label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block font-medium">Von (Datum)<input type="date" value={form.fromDate} onChange={(e) => setForm({ ...form, fromDate: e.target.value, toDate: form.toDate < e.target.value ? e.target.value : form.toDate })} className="mt-1 h-11 w-full rounded-lg border border-line px-3" /></label>
             <label className="block font-medium">Uhrzeit<input type="time" value={form.fromTime} onChange={(e) => setForm({ ...form, fromTime: e.target.value })} className="mt-1 h-11 w-full rounded-lg border border-line px-3" /></label>
@@ -201,7 +203,7 @@ function DrawerForm({ form, setForm, err, save, remove }: { form: Form | null; s
             <label className="block font-medium">Uhrzeit<input type="time" value={form.toTime} onChange={(e) => setForm({ ...form, toTime: e.target.value })} className="mt-1 h-11 w-full rounded-lg border border-line px-3" /></label>
           </div>
           {err && <p className="rounded-lg bg-bad-soft px-3 py-2 text-bad">{err}</p>}
-          <p className="text-xs text-muted">Du kannst mehrere Reservierungen haben, auch am selben Tag und über mehrere Tage. Überschneidet sich ein Zeitraum mit einer anderen Reservierung, kommst du auf Standby und rückst automatisch nach. 60 Minuten vor Beginn erinnert dich eine Mail.</p>
+          {low !== undefined && <p className="rounded-lg bg-warn-soft px-3 py-2 text-amber-900">Dein Betriebskonto steht bei {eur(low)}. Bitte zahle bald ein.</p>}
         </div>
       )}
     </Drawer>

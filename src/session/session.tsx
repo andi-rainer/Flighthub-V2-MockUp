@@ -3,12 +3,13 @@ import { members } from '../data'
 import { PERMISSION_CATALOG } from '../permissions'
 import { useApp } from '../state'
 import { Button } from '../ui'
-import { SESSION_POLICY, STEP_UP_POLICY } from './policy'
+import { WARN_BEFORE_MIN } from './policy'
 import VerifyDialog, { type Method } from './VerifyDialog'
 
 /**
- * The V1 session model. A TRUSTED device stays signed in until sign-out. An UNTRUSTED (public) device ends after 30 minutes without
- * activity or 3 hours in total, and permissions flagged "sensitive" need a fresh confirmation there (password or QR code), valid 15 minutes.
+ * The session model. A TRUSTED device stays signed in until sign-out. An UNTRUSTED (public) device ends after
+ * some time without activity or in total, and permissions flagged "sensitive" need a fresh confirmation there (password or QR code). The club
+ * sets the limits (`security`).
  */
 interface Session { userId: string; trusted: boolean; since: number; lastActive: number; elevatedUntil: number; via: 'Passwort' | 'QR-Code' }
 interface Ctx {
@@ -34,7 +35,7 @@ const KEY = 'fh-session'
 const load = (): Session | null => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null') } catch { return null } }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const { setPersonaId, persona } = useApp()
+  const { setPersonaId, persona, security } = useApp()
   const [session, setSession] = useState<Session | null>(load)
   const [now, setNow] = useState(Date.now())
   const [notice, setNotice] = useState<string | null>(null)
@@ -56,8 +57,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { window.removeEventListener('pointerdown', touch); window.removeEventListener('keydown', touch) }
   }, [touch])
 
-  const idleLeft = session && !session.trusted ? session.lastActive + SESSION_POLICY.untrustedIdleMin * 60_000 - now : Infinity
-  const absLeft = session && !session.trusted ? session.since + SESSION_POLICY.untrustedAbsoluteMin * 60_000 - now : Infinity
+  const idleLeft = session && !session.trusted ? session.lastActive + security.idleMin * 60_000 - now : Infinity
+  const absLeft = session && !session.trusted ? session.since + security.maxMin * 60_000 - now : Infinity
   const msLeft = Math.min(idleLeft, absLeft)
   const elevated = !!session && (session.trusted || session.elevatedUntil > now)
 
@@ -75,9 +76,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     trustDevice: () => stepUp(() => setSession((s) => (s ? { ...s, trusted: true } : s))),
     stepUp,
     guarded: (perm, then) => (PERMISSION_CATALOG.find((p) => p.code === perm)?.sensitive ? stepUp(then) : then()),
-    fastForward: () => setSession((s) => (s ? { ...s, lastActive: Date.now() - (SESSION_POLICY.untrustedIdleMin * 60_000 - 4 * 60_000 - 50_000) } : s)),
+    fastForward: () => setSession((s) => (s ? { ...s, lastActive: Date.now() - (security.idleMin * 60_000 - 4 * 60_000 - 50_000) } : s)),
   }
-  const warn = !!session && !session.trusted && msLeft > 0 && msLeft <= SESSION_POLICY.warnBeforeMin * 60_000
+  const warn = !!session && !session.trusted && msLeft > 0 && msLeft <= WARN_BEFORE_MIN * 60_000
   const mm = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`
 
   return (
@@ -85,13 +86,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       {children}
       <VerifyDialog open={!!pending} title="Bitte bestätigen" subject={me?.name ?? 'du'}
         onClose={() => setPending(null)}
-        onVerified={(_m: Method) => { setSession((s) => (s ? { ...s, elevatedUntil: Date.now() + STEP_UP_POLICY.elevatedMin * 60_000 } : s)); const p = pending; setPending(null); p?.() }} />
+        onVerified={(_m: Method) => { setSession((s) => (s ? { ...s, elevatedUntil: Date.now() + security.elevatedMin * 60_000 } : s)); const p = pending; setPending(null); p?.() }} />
       {warn && !pending && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/40 p-4">
           <div className="w-full max-w-sm space-y-3 rounded-2xl bg-surface p-6 text-center shadow-2xl">
             <div className="text-lg font-semibold">Du wirst gleich abgemeldet</div>
             <div className="text-4xl font-semibold tabular-nums">{mm(msLeft)}</div>
-            <p className="text-sm text-muted">Auf einem öffentlichen Gerät endet die Sitzung nach {SESSION_POLICY.untrustedIdleMin} Minuten ohne Aktivität.</p>
+            <p className="text-sm text-muted">Auf einem öffentlichen Gerät endet die Sitzung nach {security.idleMin} Minuten ohne Aktivität.</p>
             <div className="flex gap-2"><Button variant="primary" className="flex-1" onClick={() => { lastTouch.current = 0; touch() }}>Weiterarbeiten</Button><Button onClick={() => logout()}>Abmelden</Button></div>
           </div>
         </div>

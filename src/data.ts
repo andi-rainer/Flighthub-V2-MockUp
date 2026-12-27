@@ -10,19 +10,19 @@ export interface Member {
   functions: string[]
   balance: number // EUR, negative = owes the club
   membership: 'aktiv' | 'ruhend' | 'offen'
-  docs: { label: string; expires: string; state: 'ok' | 'bald' | 'abgelaufen' }[]
+  docs: { type: string; expires: string; number?: string }[]
   /** Set when the person was created WITHOUT a form (the exception). Shown in the list and the member file. */
   manual?: { reason: string; at: string; by: string }
 }
 
 export const members: Member[] = [
-  { id: 'm1', type: 'ord', name: 'Anna Berger', weight: 62, functions: ['Sportspringer'], balance: -42, membership: 'aktiv', docs: [{ label: 'Medical', expires: '14.03.2027', state: 'ok' }, { label: 'Lizenz C', expires: '01.12.2026', state: 'bald' }] },
-  { id: 'm2', type: 'ord', name: 'Bernd Huber', weight: 85, functions: ['Sportspringer', 'Skydive-Pilot', 'Pilot'], balance: 130, membership: 'aktiv', docs: [{ label: 'Medical', expires: '02.09.2026', state: 'abgelaufen' }] },
-  { id: 'm3', type: 'ord', name: 'Clara Wimmer', weight: 64, functions: ['Tandem-Master'], balance: 0, membership: 'aktiv', docs: [{ label: 'TM Rating', expires: '30.06.2027', state: 'ok' }] },
-  { id: 'm4', type: 'ord', name: 'David Gruber', weight: 90, functions: ['Sportspringer', 'Tandem-Master'], balance: -118, membership: 'aktiv', docs: [{ label: 'Lizenz B', expires: '19.05.2027', state: 'ok' }] },
-  { id: 'm5', type: 'ord', name: 'Eva Steiner', weight: 70, functions: ['Pilot', 'Fluglehrer', 'Kassier'], balance: 55, membership: 'aktiv', docs: [{ label: 'PPL', expires: '11.01.2027', state: 'ok' }, { label: 'Medical', expires: '20.11.2026', state: 'bald' }] },
+  { id: 'm1', type: 'ord', name: 'Anna Berger', weight: 62, functions: ['Sportspringer'], balance: -42, membership: 'aktiv', docs: [{ type: 'd-med2', expires: '14.03.2027' }, { type: 'd-jump', expires: '01.12.2026', number: 'C-4471' }] },
+  { id: 'm2', type: 'ord', name: 'Bernd Huber', weight: 85, functions: ['Sportspringer', 'Absetzpilot', 'Pilot'], balance: 130, membership: 'aktiv', docs: [{ type: 'd-med2', expires: '15.12.2026' }, { type: 'd-ppl', expires: '30.04.2028', number: 'AT.FCL.1182' }, { type: 'd-drop', expires: '30.04.2028' }, { type: 'd-jump', expires: '02.09.2026', number: 'C-2206' }] },
+  { id: 'm3', type: 'ord', name: 'Clara Wimmer', weight: 64, functions: ['Tandem-Master'], balance: 0, membership: 'aktiv', docs: [{ type: 'd-tm', expires: '30.06.2027' }, { type: 'd-jump', expires: '30.06.2027', number: 'D-0815' }, { type: 'd-med2', expires: '12.02.2028' }] },
+  { id: 'm4', type: 'ord', name: 'David Gruber', weight: 90, functions: ['Sportspringer', 'Tandem-Master'], balance: -118, membership: 'aktiv', docs: [{ type: 'd-jump', expires: '19.05.2027', number: 'D-1190' }, { type: 'd-tm', expires: '31.10.2026' }] },
+  { id: 'm5', type: 'ord', name: 'Eva Steiner', weight: 70, functions: ['Pilot', 'Fluglehrer', 'Kassier'], balance: 55, membership: 'aktiv', docs: [{ type: 'd-ppl', expires: '11.01.2027', number: 'AT.FCL.2044' }, { type: 'd-med2', expires: '20.11.2026' }] },
   { id: 'm6', type: 'ord', name: 'Florian Maier', functions: [], balance: 0, membership: 'offen', docs: [] },
-  { id: 'm7', type: 'kurz', name: 'Greta Lang', weight: 58, functions: ['Sportspringer'], balance: 12, membership: 'ruhend', docs: [{ label: 'Lizenz A', expires: '03.03.2027', state: 'ok' }] },
+  { id: 'm7', type: 'kurz', name: 'Greta Lang', weight: 58, functions: ['Sportspringer'], balance: 12, membership: 'ruhend', docs: [{ type: 'd-jump', expires: '03.03.2027', number: 'A-5120' }] },
   { id: 'm8', type: 'ord', name: 'Hannes Pichler', weight: 82, functions: ['Manifest-Koordinator'], balance: 0, membership: 'aktiv', docs: [] },
   { id: 'm9', type: 'tandem', name: 'Lukas Moser', weight: 78, functions: [], balance: 0, membership: 'aktiv', docs: [] },
 ]
@@ -69,17 +69,20 @@ export const eur = (n: number) =>
   new Intl.NumberFormat('de-AT', { style: 'currency', currency: 'EUR' }).format(n)
 
 // ---- Cost centers, categories (both user-managed), receipts, bank lines ----
-export interface CostCenter { id: string; name: string; kind: 'Flugzeug' | 'Sparte' | 'Allgemein'; archived?: boolean }
-export interface Category { id: string; name: string; type: 'Kosten' | 'Ertrag'; fixed?: boolean; archived?: boolean }
+export interface CostCenter { id: string; name: string; kind: 'Flugzeug' | 'Sparte' | 'Allgemein'; archived?: boolean; /** Tax area from the country profile; none = the first one. */ taxArea?: string }
+export interface Category {
+  id: string; name: string; type: 'Kosten' | 'Ertrag'; fixed?: boolean; archived?: boolean
+  /** [Entwurf] Only for postings that move no money (Umlage of flight costs): never offered when coding a booking. */ internal?: boolean
+}
 
 export const initialCostCenters: CostCenter[] = [
   { id: 'cc-oedza', name: 'OE-DZA', kind: 'Flugzeug' },
   { id: 'cc-oekfr', name: 'OE-KFR', kind: 'Flugzeug' },
   { id: 'cc-oeaxb', name: 'OE-AXB', kind: 'Flugzeug' },
-  { id: 'cc-sport', name: 'Sportspringen', kind: 'Sparte' },
-  { id: 'cc-tandem', name: 'Tandem', kind: 'Sparte' },
-  { id: 'cc-mcharter', name: 'Mitglieder-Charter', kind: 'Sparte' },
-  { id: 'cc-fcharter', name: 'Fremd-Charter', kind: 'Sparte' },
+  { id: 'cc-sport', name: 'Sportspringen', kind: 'Sparte', taxArea: 'Unentbehrlicher Hilfsbetrieb' },
+  { id: 'cc-tandem', name: 'Tandem', kind: 'Sparte', taxArea: 'Unentbehrlicher Hilfsbetrieb' },
+  { id: 'cc-mcharter', name: 'Mitglieder-Charter', kind: 'Sparte', taxArea: 'Unentbehrlicher Hilfsbetrieb' },
+  { id: 'cc-fcharter', name: 'Fremd-Charter', kind: 'Sparte', taxArea: 'Entbehrlicher Hilfsbetrieb' },
   { id: 'cc-verein', name: 'Verein allgemein', kind: 'Allgemein' },
   { id: 'cc-platz', name: 'Platz und Gebäude', kind: 'Allgemein' },
   { id: 'cc-ausr', name: 'Fallschirme und Ausrüstung', kind: 'Allgemein' },
@@ -94,17 +97,23 @@ export const initialCategories: Category[] = [
   { id: 'k-bank', name: 'Bankspesen', type: 'Kosten', fixed: false },
   { id: 'e-ticket', name: 'Ticketverkauf', type: 'Ertrag' },
   { id: 'e-tandem', name: 'Tandem online', type: 'Ertrag' },
+  { id: 'e-verfall', name: 'Verfallene Tickets und Gutscheine', type: 'Ertrag' },
   { id: 'e-charter', name: 'Charter', type: 'Ertrag' },
   { id: 'e-fees', name: 'Mitgliedsbeiträge', type: 'Ertrag' },
   { id: 'e-donation', name: 'Spenden', type: 'Ertrag' },
+  { id: 'e-flug', name: 'Flüge der Mitglieder', type: 'Ertrag' },
+  { id: 'e-sprung', name: 'Sportsprünge', type: 'Ertrag' },
+  { id: 'k-zins', name: 'Zinsen und Kreditkosten', type: 'Kosten', fixed: true },
+  { id: 'k-umlage', name: 'Flugkosten (Umlage)', type: 'Kosten', fixed: false, internal: true },
+  { id: 'e-umlage', name: 'Flugleistung (Umlage)', type: 'Ertrag', internal: true },
 ]
 
 /** One part of a booking. A booking can be split across several cost centers (shared hangar, insurance for all aircraft, ...). */
 export interface Split { costCenterId: string; categoryId: string; percent: number }
 /** `zahlung`: the money of a voucher or ticket (or its refund). Until the flight it is a liability, the revenue is booked on the flight. `umbuchung`: money moved to another account of the club. `auslage`: a member paid a cost of the club privately: it is booked on cost centers and credited to the member's Betriebskonto. */
-export type SingleTarget = { kind: 'konto'; memberId: string } | { kind: 'buchung'; splits: Split[] } | { kind: 'zahlung'; code: string; label: string } | { kind: 'umbuchung'; accountId: string; label: string; /** The counter booking on the other account, when it is known. */ lineId?: string } | { kind: 'auslage'; memberId: string; splits: Split[] }
+export type SingleTarget = { kind: 'konto'; memberId: string } | { kind: 'buchung'; splits: Split[] } | { kind: 'zahlung'; code: string; label: string } | { kind: 'kredit'; loanId: string; label: string } | { kind: 'umbuchung'; accountId: string; label: string; /** The counter booking on the other account, when it is known. */ lineId?: string } | { kind: 'auslage'; memberId: string; splits: Split[] }
 /** One part of a bank line that is split: `amount` is the positive part of the line, `receiptId` the invoice it settles (collective debit). */
-export interface Part { amount: number; target: SingleTarget; receiptId?: string }
+export interface Part { amount: number; target: SingleTarget; receiptId?: string; /** Its number when the line was booked, kept when other parts are taken back. */ part?: number }
 /**
  * Where the money of a bank line goes: ONE target, or `teilung` when one transfer covers several things (ticket + donation, flight costs +
  * membership fee) or one debit settles several invoices. The parts always add up to the whole line.
@@ -124,6 +133,11 @@ export interface Receipt {
   /** [Entwurf] A document of the club for money in (Ausgangsrechnung, Beitragsvorschreibung, payout report of the shop): not a cost. */
   outgoing?: boolean
   lineId?: string
+  /** Paid in parts: each part is a booking of its own that this invoice covers with that amount. */
+  parts?: { lineId: string; amount: number }[]
+  /** Why the club does not pay it yet (strittig). */ disputed?: string
+  /** The single items of a collective invoice (landing fees), checked against the Bordbuch. */
+  items?: { date: string; reg: string; text: string; amount: number }[]
   /** Planned coding of an invoice that is not booked yet. Once it is on a booking, the booking codes it. */
   splits?: Split[]
   suggestion?: { lineId: string; confidence: number; why: string }
@@ -132,15 +146,24 @@ export interface Receipt {
 }
 
 /** A place where the club's money is: bank account, cash box, savings book. Its balance is the opening balance plus every line on it. */
-export interface MoneyAccount { id: string; name: string; kind: 'bank' | 'bar' | 'spar'; /** Bank, IBAN or where the box stands. */ detail?: string; opening: number; archived?: boolean }
+export interface MoneyAccount { id: string; name: string; kind: 'bank' | 'bar' | 'spar' | 'dienst'; /** Bank, IBAN or where the box stands. */ detail?: string; opening: number; archived?: boolean }
 export const CASH_ID = 'acc-kassa'
+/** Money that is with a payment service until it is paid out to the bank. */
+export const CARD_ID = 'acc-karte'
+export const STRIPE_ID = 'acc-stripe'
 /** Bookings without money moving on an account of the club (a member paid privately): they are on no money account. */
 export const AUSLAGE_ID = 'acc-auslage'
 export const initialMoneyAccounts: MoneyAccount[] = [
   { id: 'acc-bank', name: 'Hauptkonto', kind: 'bank', detail: 'Girokonto des Vereins', opening: -5_550 },
   { id: CASH_ID, name: 'Kassa', kind: 'bar', detail: 'Bargeld im Büro', opening: 412 },
   { id: 'acc-spar', name: 'Sparbuch', kind: 'spar', detail: 'Rücklage Flugzeuge', opening: 12_000 },
+  { id: STRIPE_ID, name: 'Stripe', kind: 'dienst', detail: 'Online bezahlt, Auszahlung wöchentlich', opening: 2_530.4 },
+  { id: CARD_ID, name: 'Kartenterminal', kind: 'dienst', detail: 'Am Platz mit Karte bezahlt', opening: 0 },
 ]
+
+/** The payout reports of the payment services: what the customers paid (`gross`) and what was kept as a fee. The bank line shows the rest. */
+export interface PayoutReport { accountId: string; no: string; gross: number; fee: number; count: number }
+export const payoutReports: PayoutReport[] = [{ accountId: STRIPE_ID, no: 'po_2026_0031', gross: 2_020.4, fee: 40.4, count: 9 }]
 
 export interface BankLine {
   id: string; /** ISO */ date: string; /** What the bank says. */ text: string; amount: number
@@ -164,7 +187,7 @@ export const bankLines: BankLine[] = [
   { id: 'b9', date: '2026-11-01', text: 'Flughafen Wels Betriebs GmbH – Sammelrechnung Oktober', amount: -312, accountId: BANK, needsReceipt: true, suggestion: { target: one('cc-oedza', 'k-fees'), confidence: 0.8, why: 'Landegebühren, der Platz wurde bisher immer so gebucht' }, check: { tone: 'warn', text: 'Bordbuch weicht ab: Rechnung weist 26 Landungen aus, das Bordbuch von OE-DZA im Oktober 24. Zwei Landungen ohne Eintrag.', lines: ['17.10.: Rechnung 12, Bordbuch 11', '31.10.: Rechnung 14, Bordbuch 13'] } },
   { id: 'b8', date: '2026-11-01', text: 'Österr. Fallschirmsportverband – Beitrag 2026', amount: -180, accountId: BANK, needsReceipt: true, suggestion: { target: one('cc-verein', 'k-admin'), confidence: 0.9, why: 'Passt zu keinem Flugzeug, bisher immer „Verein allgemein“' } },
   { id: 'b7', date: '2026-11-02', text: 'ÜW F. Maier – Einzahlung', amount: 50, accountId: BANK, needsReceipt: false, suggestion: { target: { kind: 'konto', memberId: 'm6' }, confidence: 0.55, why: 'Nachname passt, Vorname nur abgekürzt' } },
-  { id: 'b4', date: '2026-11-02', text: 'Tandem-Shop Stripe Auszahlung', amount: 1980, accountId: BANK, needsReceipt: false, suggestion: { target: one('cc-tandem', 'e-tandem'), confidence: 0.72, why: '9 Shop-Bestellungen à € 220, Differenz entspricht Gebühren' } },
+  { id: 'b4', date: '2026-11-02', text: 'Tandem-Shop Stripe Auszahlung', amount: 1980, accountId: BANK, needsReceipt: false, suggestion: { target: { kind: 'umbuchung', accountId: 'acc-stripe', label: 'Umbuchung von Stripe' }, confidence: 0.8, why: 'Betrag passt zum Auszahlungsbericht po_2026_0031' } },
   { id: 'b10', date: '2026-11-06', text: 'ÜW Winkler Thomas – Gutschein GS-1045', amount: 220, accountId: BANK, needsReceipt: false, suggestion: { target: { kind: 'zahlung', code: 'GS-1045', label: 'Gutschein GS-1045 · Thomas Winkler' }, confidence: 0.97, why: 'Code im Verwendungszweck, Betrag passt' } },
   { id: 'b11', date: '2026-11-06', text: 'ÜW an Gruber Paul – Erstattung TB-1075', amount: -220, accountId: BANK, needsReceipt: false, suggestion: { target: { kind: 'zahlung', code: 'TB-1075', label: 'Ticket TB-1075 · Paul Gruber' }, confidence: 0.95, why: 'Code im Verwendungszweck, Betrag passt zur offenen Erstattung' } },
   { id: 'b5', date: '2026-10-31', text: 'Fa. Hofer Schlosserei – Re 2024-77', amount: -312.5, accountId: BANK, needsReceipt: true },
@@ -173,6 +196,7 @@ export const bankLines: BankLine[] = [
   // Money between the club's own accounts: the ATM withdrawal already has its counter booking in the Kassa, the savings deposit not yet.
   { id: 'b14', date: '2026-11-05', text: 'Bankomat-Behebung 05.11. Wels Stadtplatz', amount: -300, accountId: BANK, needsReceipt: false },
   { id: 'b15', date: '2026-11-04', text: 'ÜW an Sparbuch Rücklage Flugzeuge', amount: -1000, accountId: BANK, needsReceipt: false },
+  { id: 'b16', date: '2026-11-02', text: 'Kreditrate Motor OE-DZA', amount: -412.5, accountId: BANK, needsReceipt: false },
   { id: 'kx1', date: '2026-11-05', text: 'Bareinlage aus Bankomat', amount: 300, accountId: CASH_ID, needsReceipt: false },
 ]
 
@@ -182,7 +206,7 @@ export const initialReceipts: Receipt[] = [
   { id: 'r1', name: 'Rechnung-88231.pdf', supplier: 'Shell Austria', number: '88231', amount: 254.8, date: '2026-11-03', source: 'Upload', lineId: 'b2', fuel: { liters: 85, perLiter: 2.998 } },
   { id: 'r2', name: 'Hofer-Re-2024-77.pdf', supplier: 'Fa. Hofer Schlosserei', number: '2024-77', amount: 312.5, date: '2026-10-31', source: 'E-Mail', splits: [{ costCenterId: 'cc-oeaxb', categoryId: 'k-maint', percent: 100 }], suggestion: { lineId: 'b5', confidence: 0.97, why: 'Betrag und Lieferant identisch' } },
   { id: 'r3', name: 'Tankbeleg-17.10.jpg', supplier: 'Tankstelle LOLW', amount: 181.4, date: '2026-10-17', source: 'Bordbuch', note: 'Bordbuch 17.10., 62 L, bar bezahlt', fuel: { liters: 62, perLiter: 2.926 }, paidBy: 'm1', suggestion: undefined },
-  { id: 'r5', name: 'Flughafen-Wels-Okt-2026.pdf', supplier: 'Flughafen Wels Betriebs GmbH', number: 'LF-1026', amount: 312, date: '2026-11-01', source: 'E-Mail', due: '2026-11-15', suggestion: { lineId: 'b9', confidence: 0.96, why: 'Betrag und Absender passen' } },
+  { id: 'r5', name: 'Flughafen-Wels-Okt-2026.pdf', supplier: 'Flughafen Wels Betriebs GmbH', number: 'LF-1026', amount: 312, date: '2026-11-01', source: 'E-Mail', due: '2026-11-15', items: [{ date: '2026-10-17', reg: 'OE-DZA', text: '11 Landungen', amount: 132 }, { date: '2026-10-24', reg: 'OE-DZA', text: '6 Landungen', amount: 72 }, { date: '2026-10-31', reg: 'OE-DZA', text: '7 Landungen', amount: 84 }, { date: '2026-10-21', reg: 'OE-AXB', text: '2 Landungen', amount: 24 }], suggestion: { lineId: 'b9', confidence: 0.96, why: 'Betrag und Absender passen' } },
   { id: 'r4', name: 'Beitrag-OEFSV-2026.pdf', supplier: 'Österr. Fallschirmsportverband', number: 'M-2026-0180', amount: 180, date: '2026-11-01', source: 'E-Mail', due: '2026-11-05', suggestion: { lineId: 'b8', confidence: 0.95, why: 'Betrag und Absender passen' } },
   // Cash expenses of members, waiting for the treasurer (see the seed of the expense requests in the ledger).
   { id: 'r9', name: 'Scan-Tankbeleg-OEDZA.pdf', supplier: 'Tankstelle LOLW', number: '20417', amount: 140.6, date: '2026-11-06', source: 'Bordbuch', note: 'Treibstoff OE-DZA, 48 L', fuel: { liters: 48, perLiter: 2.929 }, paidBy: 'm2' },
@@ -266,6 +290,9 @@ export const EARLIER_MINUTES: Record<string, Record<string, number>> = {
   '2025': { 'OE-DZA': 7800, 'OE-KFR': 4500, 'OE-AXB': 3300 },
   '2026': { 'OE-DZA': 6900, 'OE-KFR': 3900, 'OE-AXB': 2700 },
 }
+
+/** Seats used on jump flights before the manifests kept here, per year. A tandem takes two. */
+export const EARLIER_SEATS: Record<string, { tandem: number; sport: number }> = { '2024': { tandem: 396, sport: 1460 }, '2025': { tandem: 452, sport: 1580 }, '2026': { tandem: 418, sport: 1395 } }
 
 /** Released periods ("YYYY-MM"): every month up to September 2026. Their bookings cannot be changed any more. */
 export interface Released { by: string; /** ISO */ at: string }

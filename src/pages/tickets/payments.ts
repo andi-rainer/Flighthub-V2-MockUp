@@ -13,19 +13,29 @@ export function isoFromDm(dm: string, todayIso: string): string {
 /** What Finanzen shows for the money of one voucher or ticket. */
 export const payTarget = (what: 'Gutschein' | 'Ticket', code: string, buyer: Person): PaymentTarget => ({ kind: 'zahlung', code, label: `${what} ${code} · ${fullName(buyer)}` })
 
-const how = (e: PaymentEvent) => (e.method === 'cash' ? `Bar am ${e.date}` : `Überweisung vom ${e.date}, in Finanzen zugewiesen`)
+const how = (e: PaymentEvent) => (e.method === 'bank' ? `Überweisung vom ${e.date}` : `${e.method === 'card' ? 'Karte' : 'bar'} am ${e.date}`)
 const entry = (e: PaymentEvent, todayIso: string, text: string): LogEntry => ({ id: `l-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, at: `${todayIso} ${new Date().toTimeString().slice(0, 5)}`, by: e.by, kind: 'event', text })
+const cent = (n: number) => Math.round(n * 100) / 100
 
-/** A payment reached a voucher: it is paid, an unpaid one becomes usable. */
+/** Counts a payment toward the price: paid is only who paid all of it. */
+function pay<T extends Voucher | Ticket>(x: T, e: PaymentEvent, todayIso: string): T {
+  const received = cent((x.received ?? 0) + e.amount), full = received >= x.price - 0.004
+  const rest = full ? '' : `, offen ${eur(cent(x.price - received))}`
+  return { ...x, proof: full ? undefined : x.proof, received, paid: full, pay: e.method, paidOn: isoFromDm(e.date, todayIso), payLineId: e.lineId, log: [...x.log, entry(e, todayIso, `Zahlung ${eur(e.amount)} ${how(e)}${rest}, Rechnung ${e.invoice} gesendet`)] }
+}
+
+/** A payment reached a voucher: it is paid, an unpaid one becomes usable. Money after that is a top-up. Money out is a refund. */
 export function payVoucher(v: Voucher, e: PaymentEvent, todayIso: string): Voucher {
-  if (e.amount <= 0) return v
-  return { ...v, proof: undefined, paid: true, pay: e.method, paidOn: isoFromDm(e.date, todayIso), payLineId: e.lineId, status: v.status === 'unpaid' ? (v.bookingId ? 'reserved' : 'active') : v.status, log: [...v.log, entry(e, todayIso, `Zahlung ${eur(e.amount)} erfasst: ${how(e)}`)] }
+  if (e.amount < 0) return { ...v, refunded: true, log: [...v.log, entry(e, todayIso, `Erstattung ${eur(-e.amount)} ${how(e)}, Gutschrift ${e.invoice} gesendet`)] }
+  if (v.paid) return { ...v, topUp: cent((v.topUp ?? 0) + e.amount), topUpOpen: undefined, log: [...v.log, entry(e, todayIso, `Aufzahlung ${eur(e.amount)} ${how(e)}, Rechnung ${e.invoice} gesendet`)] }
+  const next = pay(v, e, todayIso)
+  return { ...next, status: next.paid && v.status === 'unpaid' ? (v.bookingId ? 'reserved' : 'active') : v.status }
 }
 
 /** A payment (amount > 0) or a refund (amount < 0) reached a ticket. */
 export function payTicket(t: Ticket, e: PaymentEvent, todayIso: string): Ticket {
-  if (e.amount < 0) return { ...t, refunded: true, log: [...t.log, entry(e, todayIso, `Erstattung ${eur(-e.amount)} gebucht: ${how(e)}`)] }
-  return { ...t, proof: undefined, paid: true, pay: e.method, paidOn: isoFromDm(e.date, todayIso), payLineId: e.lineId, log: [...t.log, entry(e, todayIso, `Zahlung ${eur(e.amount)} erfasst: ${how(e)}`)] }
+  if (e.amount < 0) return { ...t, refunded: true, log: [...t.log, entry(e, todayIso, `Erstattung ${eur(-e.amount)} ${how(e)}, Gutschrift ${e.invoice} gesendet`)] }
+  return pay(t, e, todayIso)
 }
 
 /** Someone checked the confirmation of a transfer that is not in Finanzen yet: the guest may fly, the treasurer assigns the money later. */

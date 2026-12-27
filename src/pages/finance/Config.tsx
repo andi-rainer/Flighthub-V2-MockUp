@@ -3,6 +3,7 @@ import { eur, type Category, type CostCenter } from '../../data'
 import { useSession } from '../../session/session'
 import { TODAY_ISO, useApp } from '../../state'
 import { ActionPanel, Badge, Button, Card, RowMenu, Segmented } from '../../ui'
+import { useActor } from '../tickets/parts'
 import { type Ledger } from './ledger'
 import { computeResults, useExtras, type Budget } from './results'
 
@@ -23,11 +24,15 @@ export default function Config({ ledger }: { ledger: Ledger }) {
     for (const id of new Set(codings.map((c) => c.costCenterId))) ccUse.set(id, (ccUse.get(id) ?? 0) + 1)
     for (const id of new Set(codings.map((c) => c.categoryId))) catUse.set(id, (catUse.get(id) ?? 0) + 1)
   }
+  for (const p of ledger.internal) {
+    for (const id of new Set(p.coding.map((c) => c.costCenterId))) ccUse.set(id, (ccUse.get(id) ?? 0) + 1)
+    for (const id of new Set(p.coding.map((c) => c.categoryId))) catUse.set(id, (catUse.get(id) ?? 0) + 1)
+  }
   // Without the right to manage, the page is read-only.
   const may = useApp().can('billing.cost_centers.manage')
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 2xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
         <CostCenters ledger={ledger} use={ccUse} may={may} />
         <Categories ledger={ledger} use={catUse} may={may} />
       </div>
@@ -56,6 +61,16 @@ const ArchiveButton = ({ archived, onClick }: { archived?: boolean; onClick: () 
 function CostCenters({ ledger, use, may }: { ledger: Ledger; use: Map<string, number>; may: boolean }) {
   const { guarded } = useSession()
   const { merged, merge } = useExtras()
+  const { country } = useApp()
+  const actor = useActor()
+  /** Bookings of open months move along; released months stay as they are. */
+  const move = (from: string, to: string) => {
+    for (const l of ledger.lines) {
+      const t = ledger.done[l.id]
+      if (ledger.isLocked(l.date) || (t?.kind !== 'buchung' && t?.kind !== 'auslage') || !t.splits.some((x) => x.costCenterId === from)) continue
+      ledger.editLine(l.id, { splits: t.splits.map((x) => (x.costCenterId === from ? { ...x, costCenterId: to } : x)) }, actor)
+    }
+  }
   const [merging, setMerging] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'' | 'Sparte' | 'Allgemein'>('')
@@ -64,8 +79,9 @@ function CostCenters({ ledger, use, may }: { ledger: Ledger; use: Map<string, nu
   const into = (id: string) => ledger.costCenters.find((x) => x.id === merged[id])?.name
   const row = (c: CostCenter) => (
     <div key={c.id}>
-      <div className="flex items-center gap-3 py-1.5">
-        <input value={c.name} disabled={!may || c.kind === 'Flugzeug' || c.archived} onChange={(e) => ledger.patchCostCenter(c.id, { name: e.target.value })} className={field} aria-label="Name" />
+      <div className="flex flex-wrap items-center gap-3 py-1.5 md:flex-nowrap">
+        <input value={c.name} disabled={!may || c.kind === 'Flugzeug' || c.archived} onChange={(e) => ledger.patchCostCenter(c.id, { name: e.target.value })} className={`${field} min-w-0 basis-full md:basis-auto`} aria-label="Name" />
+        <select aria-label={`Steuerbereich ${c.name}`} value={c.taxArea ?? country.taxAreas[0]} disabled={!may || c.archived} onChange={(e) => guarded('billing.cost_centers.manage', () => ledger.patchCostCenter(c.id, { taxArea: e.target.value }))} className="h-9 w-52 shrink-0 rounded-lg border border-line bg-surface px-2 text-sm">{country.taxAreas.map((t) => <option key={t}>{t}</option>)}</select>
         <Uses n={use.get(c.id) ?? 0} />
         {c.kind === 'Flugzeug' || !may ? <span className="w-24 shrink-0" />
           : c.archived ? (into(c.id) ? <span className="w-24 shrink-0 text-right text-xs text-muted">in {into(c.id)}</span> : <ArchiveButton archived onClick={() => ledger.patchCostCenter(c.id, { archived: false })} />)
@@ -73,7 +89,7 @@ function CostCenters({ ledger, use, may }: { ledger: Ledger; use: Map<string, nu
       </div>
       {merging === c.id && (
         <MergePanel name={c.name} targets={ledger.costCenters.filter((x) => x.id !== c.id && !x.archived)} onCancel={() => setMerging(null)}
-          onMerge={(to) => { guarded('billing.cost_centers.manage', () => { merge(c.id, to); ledger.patchCostCenter(c.id, { archived: true }) }); setMerging(null) }} />
+          onMerge={(to) => { guarded('billing.cost_centers.manage', () => { move(c.id, to); merge(c.id, to); ledger.patchCostCenter(c.id, { archived: true }) }); setMerging(null) }} />
       )}
     </div>
   )
@@ -100,7 +116,7 @@ function CostCenters({ ledger, use, may }: { ledger: Ledger; use: Map<string, nu
         <div className="flex flex-wrap items-center gap-2">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Neue Kostenstelle" className={field} />
           <Segmented value={kind} onChange={setKind} options={[{ value: 'Sparte', label: 'Sparte' }, { value: 'Allgemein', label: 'Allgemein' }]} />
-          <Button variant="primary" disabled={!name.trim() || !kind} onClick={() => { if (kind) { ledger.addCostCenter(name.trim(), kind); setName(''); setKind('') } }}>Anlegen</Button>
+          <Button variant="primary" disabled={!name.trim() || !kind} onClick={() => { if (kind) guarded('billing.cost_centers.manage', () => { ledger.addCostCenter(name.trim(), kind); setName(''); setKind('') }) }}>Anlegen</Button>
         </div>
       </div>}
     </Card>
@@ -141,7 +157,7 @@ function Categories({ ledger, use, may }: { ledger: Ledger; use: Map<string, num
       <h2 className="mb-1 font-semibold">Kostenarten und Ertragsarten</h2>
       <section className="mt-3">
         <div className="text-xs font-medium uppercase tracking-wide text-muted">Kosten</div>
-        <p className="mb-1 text-xs text-muted"><b className="font-medium text-ink">Je Flugstunde:</b> wächst mit dem Fliegen (Treibstoff, Wartung). <b className="font-medium text-ink">Pro Jahr:</b> fällt immer an (Versicherung, Hangar). Ergebnis rechnet daraus den kostendeckenden Satz je Flugstunde.</p>
+        <p className="mb-1 text-xs text-muted"><b className="font-medium text-ink">Je Flugstunde:</b> wächst mit dem Fliegen (Treibstoff, Wartung). <b className="font-medium text-ink">Pro Jahr:</b> fällt immer an (Versicherung, Hangar).</p>
         <div className="divide-y divide-line">{costs.map(row)}</div>
       </section>
       <section className="mt-4">

@@ -1,10 +1,10 @@
 import clsx from 'clsx'
 import { Download, FilePlus2, Lock } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AUSLAGE_ID, eur, members, type BankLine, type Receipt } from '../../data'
 import { Badge, Button, Card, Segmented, usePaging } from '../../ui'
-import { TODAY_ISO } from '../../state'
+import { TODAY_ISO, useApp } from '../../state'
 import { dmy } from '../manifest/data'
 import { type Captured } from './capture'
 import { useDetail } from './Details'
@@ -16,6 +16,7 @@ import { type Coding, type Ledger } from './ledger'
 import { fuelStats, openReceiptFile, perLiter } from './parts'
 import { ReceiptForm } from './ReceiptDialogs'
 import Suppliers from './Suppliers'
+import { isUnpaid, openOfReceipt } from './status'
 import { missingPeriods, periodLabel, useSuppliers } from './supplierStore'
 
 /** `ohne`: no booking yet (Abbuchung offen). `eingang`: files that still need their data checked. `ausnahmen`: bookings without an invoice. */
@@ -37,6 +38,8 @@ function stateOf(r: Receipt, line: BankLine | undefined, ledger: Ledger): { labe
   if (!line && x) return x.status === 'abgelehnt' ? { label: 'Auslage abgelehnt', tone: 'bad' } : { label: 'Auslage zur Prüfung', tone: 'info' }
   if (line?.accountId === AUSLAGE_ID) return { label: 'Auslage, gutgeschrieben', tone: 'ok' }
   if (line) return { label: 'Bezahlt', tone: 'ok' }
+  if (r.disputed) return { label: 'Strittig', tone: 'warn' }
+  if (r.parts?.length) { const open = openOfReceipt(r); return open === 0 ? { label: 'Bezahlt', tone: 'ok' } : { label: `Teilweise bezahlt, offen ${eur(open)}`, tone: 'warn' } }
   if (r.due && r.due < TODAY_ISO) return { label: `Überfällig seit ${dmy(r.due)}`, tone: 'bad' }
   return { label: r.due ? `Abbuchung offen · fällig ${dmy(r.due)}` : r.amount < 0 ? 'Gutschrift offen' : 'Abbuchung offen', tone: 'warn' }
 }
@@ -56,20 +59,22 @@ export default function Invoices({ ledger }: { ledger: Ledger }) {
   const [f, setF] = useState<Filters>(NO_FILTERS)
   const [creating, setCreating] = useState<Partial<Captured> | null>(null)
   const { show, node } = useDetail(ledger)
+  const may = useApp().can('billing.bank.manage')
+  // A link to one invoice (open items, evaluation) opens it once.
+  useEffect(() => { const id = params.get('beleg'); if (id) show({ invoice: id }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const inbox = useInbox()
   const sup = useSuppliers()
 
   // Supplier invoices and credit notes; the club's own documents for money in stay with their bookings.
   const invoices = ledger.receipts.filter((r) => !r.outgoing)
   const all = invoices.map((r) => { const line = ledger.lines.find((l) => l.id === r.lineId); return { r, line, coding: ledger.codingOfReceipt(r), state: stateOf(r, line, ledger) } })
-  const isUnpaid = (x: { r: Receipt; line?: BankLine }) => !x.line && !ledger.expenseOf(x.r.id)
-  const unpaid = all.filter(isUnpaid)
+  const unpaid = all.filter((x) => isUnpaid(x.r, ledger))
   const overdue = unpaid.filter((x) => x.r.due && x.r.due < TODAY_ISO).length
   const missing = sup.list.flatMap((s) => missingPeriods(s, ledger.receipts).map((p) => ({ s, p })))
   const exceptions = uncovered(ledger)
   const suppliers = [...new Set(invoices.map((r) => r.supplier))].sort((a, b) => a.localeCompare(b, 'de'))
   const shown = all
-    .filter((x) => (status === 'alle' || isUnpaid(x)) && inRange(x.r.date, f) && amountOk(x.r.amount, f) && (!f.supplier || x.r.supplier === f.supplier) && codingOk(x.coding, f) && textOk([x.r.supplier, x.r.number, x.r.name, x.r.note, eur(x.r.amount), String(x.r.amount).replace('.', ','), x.line?.text], f.q))
+    .filter((x) => (status === 'alle' || isUnpaid(x.r, ledger)) && inRange(x.r.date, f) && amountOk(x.r.amount, f) && (!f.supplier || x.r.supplier === f.supplier) && codingOk(x.coding, f) && textOk([x.r.supplier, x.r.number, x.r.name, x.r.note, eur(x.r.amount), String(x.r.amount).replace('.', ','), x.line?.text], f.q))
     .sort((a, b) => (status === 'ohne' ? (a.r.due ?? '9999').localeCompare(b.r.due ?? '9999') : 0) || b.r.date.localeCompare(a.r.date))
   const paging = usePaging(shown, JSON.stringify([status, f, view]))
   const sum = shown.reduce((n, x) => n + x.r.amount, 0)
@@ -96,7 +101,7 @@ export default function Invoices({ ledger }: { ledger: Ledger }) {
         ) : <span />}
         <div className="flex flex-wrap gap-2">
           <Segmented<View> value={view} onChange={setView} options={[{ value: 'liste', label: 'Rechnungen' }, { value: 'auswertung', label: 'Nach Kostenstelle und Jahr' }, { value: 'lieferanten', label: `Lieferanten${missing.length ? ` (${missing.length} fehlt)` : ''}` }]} />
-          {view !== 'lieferanten' && <Button onClick={() => setCreating({})}><FilePlus2 size={16} /> Beleg erstellen</Button>}
+          {may && view !== 'lieferanten' && <Button onClick={() => setCreating({})}><FilePlus2 size={16} /> Beleg erstellen</Button>}
           {view === 'liste' && (status === 'alle' || status === 'ohne') && <Button onClick={exportCsv} disabled={shown.length === 0}><Download size={16} /> CSV exportieren</Button>}
         </div>
       </div>
@@ -113,7 +118,7 @@ export default function Invoices({ ledger }: { ledger: Ledger }) {
                 <div key={`${s.id}-${p}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-sm">
                   <Badge tone="warn">Rechnung fehlt</Badge>
                   <span className="min-w-0 flex-1 truncate"><b className="font-medium">{s.name}</b> · {periodLabel(p)}{s.recurring?.amount ? ` · erwartet ${eur(s.recurring.amount)}` : ''}</span>
-                  <Button onClick={() => setCreating({ supplier: s.name })}>Beleg erstellen</Button>
+                  {may && <Button onClick={() => setCreating({ supplier: s.name })}>Beleg erstellen</Button>}
                 </div>
               ))}
             </Card>

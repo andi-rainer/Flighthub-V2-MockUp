@@ -2,12 +2,14 @@ import clsx from 'clsx'
 import { ArrowLeft, Calculator } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge } from '../../ui'
-import { TODAY_ISO } from '../../state'
+import { TODAY_ISO, useApp } from '../../state'
 import Components from './Components'
 import { dueList } from './data'
 import Documents from './Documents'
 import MassBalanceConfig from './MassBalanceConfig'
-import { Costs, MasterData } from './MasterData'
+import Costs from './Costs'
+import LockBar from './Lock'
+import { MasterData } from './MasterData'
 import Maintenance from './Maintenance'
 import Overview from './Overview'
 import { effectiveStatus, STATUS, useAircraft } from './parts'
@@ -30,11 +32,12 @@ export default function AircraftDetail() {
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
   const { ac, d } = useAircraft(id)
+  const { aircraftRules } = useApp()
   const tab = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'uebersicht'
   const go = (t: string) => setParams(t === 'uebersicht' ? {} : { tab: t }, { replace: true })
   const status = STATUS[effectiveStatus(ac.status, d)]
   // Tabs with something that needs attention get a dot.
-  const attention = new Set(dueList(d, TODAY_ISO).filter((x) => x.tone !== 'ok').map((x) => DUE_TAB[x.tab]))
+  const attention = new Set(dueList(d, TODAY_ISO, aircraftRules).filter((x) => x.tone !== 'ok').map((x) => DUE_TAB[x.tab]))
 
   return (
     <>
@@ -46,6 +49,7 @@ export default function AircraftDetail() {
         </div>
         <Link to={`/flugzeuge/${ac.id}/rechner`} className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-slate-50"><Calculator size={15} /> Masse und Schwerpunkt rechnen</Link>
       </div>
+      <LockBar id={ac.id} />
       <div className="mb-5 flex gap-1 overflow-x-auto border-b border-line">
         {TABS.map((t) => <button key={t.id} onClick={() => go(t.id)} className={clsx('relative shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium', tab === t.id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>{t.label}{attention.has(t.id) && <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-warn align-middle" aria-label="Achtung" />}</button>)}
       </div>

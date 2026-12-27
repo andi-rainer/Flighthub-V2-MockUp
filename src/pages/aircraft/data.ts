@@ -1,4 +1,5 @@
 // THROWAWAY mock data. Envelope numbers are invented, NOT from a real AFM.
+import { DEFAULT_AIRCRAFT_RULES, type AircraftRules } from '../../clubConfig'
 import { METRIC, type Units } from './units'
 
 export interface Station { id: string; name: string; arm: number; max?: number; unit: 'kg' | 'L'; def: number; density?: number }
@@ -53,6 +54,9 @@ export interface Detail {
   history: Service[]
   fuelType: string; burnLph: number
   equipment: string[]
+  /** Hour counters read after every flight. */ counters?: { hobbs?: boolean; tach?: boolean }
+  /** Locked by hand. */ lock?: { reason: string; by: string; at: string }
+  /** May fly in spite of a lock until this day. */ exception?: { reason: string; until: string; by: string; at: string }
 }
 
 const stations: Station[] = [
@@ -105,7 +109,7 @@ export const details: Record<string, Detail> = {
     components: [{ id: 'c1', type: 'Motor', model: 'Lycoming O-360', manufacturer: 'Lycoming', serial: 'L-3377-36A', tboHours: 2000, installedAt: '2021-02-10', hoursAtInstall: 6120.0, hoursOffset: 0, overhauls: 2, state: 'active' }],
     docs: [doc('d1', 'Versicherungsnachweis', '2026-11-19', true, 'Versicherung-OE-KFR-2026.pdf', ['Versicherung']), doc('d2', 'Lufttüchtigkeitsprüfung (ARC)', '2027-03-03', true, 'ARC-OE-KFR-2026.pdf', ['Zulassung'])],
     history: [{ id: 'h1', date: '2026-03-03', type: 'Jahresnachprüfung', hours: 7102.5, by: 'Fa. Hofer Flugtechnik' }],
-    fuelType: 'AVGAS 100LL', burnLph: 36, equipment: ['GNS 430', 'Transponder Mode S'],
+    counters: { hobbs: true }, fuelType: 'AVGAS 100LL', burnLph: 36, equipment: ['GNS 430', 'Transponder Mode S'],
   },
   a3: {
     units: METRIC, hours: 2260.9, landings: 9120, emptyKg: 0, emptyArm: 0, mtow: 0, maxFuelL: 0,
@@ -126,7 +130,11 @@ export type Tone = 'ok' | 'warn' | 'bad'
 export type DueKind = 'Wartung' | 'Komponente' | 'Dokument'
 /** One line of "what is due next": the comparable number of days, how to say it, and which tab shows it. */
 export interface Due { id: string; name: string; kind: DueKind; days: number; label: string; tone: Tone; tab: 'wartung' | 'komponenten' | 'dokumente'; /** 0..1 how much of the life is used, for the bar. */ used?: number; blocks?: boolean }
-export const toneOf = (days: number): Tone => (days < 14 ? 'bad' : days < 60 ? 'warn' : 'ok')
+/** Without a known interval the days count. */
+const toneOf = (days: number): Tone => (days < 14 ? 'bad' : days < 60 ? 'warn' : 'ok')
+/** How much of an interval or a life is used: yellow from the first level, red from the last one. */
+const toneUsed = (used: number, r: AircraftRules): Tone => (used * 100 >= r.life[2] ? 'bad' : used * 100 >= r.life[0] ? 'warn' : 'ok')
+const DAYS_PER_MONTH = 30.44
 
 /** Earliest of an hour limit and a date limit, as days from today (hours are converted with the club average). */
 function limit(hoursLeft: number | undefined, date: string | undefined, today: string): { days: number; label: string } {
@@ -138,41 +146,51 @@ function limit(hoursLeft: number | undefined, date: string | undefined, today: s
 }
 
 /** How much life an installed component has left: by hours, by calendar, whichever ends first. */
-export function componentLife(c: AcComponent, aircraftHours: number, today: string): { days: number; label: string; tone: Tone; used?: number; usedH: number; leftH?: number } {
+export function componentLife(c: AcComponent, aircraftHours: number, today: string, rules = DEFAULT_AIRCRAFT_RULES): { days: number; label: string; tone: Tone; used?: number; usedH: number; leftH?: number } {
   const usedH = usedHours(c, aircraftHours)
   const leftH = c.tboHours ? c.tboHours - usedH : undefined
   const l = limit(leftH, c.calendarLimit, today)
-  return { days: l.days, label: l.label || 'ohne Limit', tone: l.days === Infinity ? 'ok' : toneOf(l.days), used: c.tboHours ? Math.min(1, usedH / c.tboHours) : undefined, usedH, leftH }
+  const span = c.calendarLimit ? isoDays(c.calendarLimit, c.installedAt) : 0
+  const used = Math.max(c.tboHours ? usedH / c.tboHours : 0, span > 0 ? 1 - isoDays(c.calendarLimit!, today) / span : 0)
+  return { days: l.days, label: l.label || 'ohne Limit', tone: l.days === Infinity ? 'ok' : toneUsed(used, rules), used: c.tboHours ? Math.min(1, usedH / c.tboHours) : undefined, usedH, leftH }
 }
 
-export function dueList(d: Detail, today: string): Due[] {
+export function dueList(d: Detail, today: string, rules = DEFAULT_AIRCRAFT_RULES): Due[] {
   const out: Due[] = []
   for (const m of d.maint) {
     const l = limit(m.dueHours === undefined ? undefined : m.dueHours - d.hours, m.dueDate, today)
-    out.push({ id: m.id, name: m.name, kind: 'Wartung', days: l.days, label: l.label, tone: toneOf(l.days), tab: 'wartung' })
+    const parts = [
+      m.dueHours !== undefined && m.intervalHours ? 1 - (m.dueHours - d.hours) / m.intervalHours : undefined,
+      m.dueDate && m.intervalMonths ? 1 - isoDays(m.dueDate, today) / (m.intervalMonths * DAYS_PER_MONTH) : undefined,
+    ].filter((x) => x !== undefined)
+    const used = parts.length ? Math.max(0, ...parts) : undefined
+    out.push({ id: m.id, name: m.name, kind: 'Wartung', days: l.days, label: l.label, tone: used === undefined ? toneOf(l.days) : toneUsed(used, rules), tab: 'wartung', used: used === undefined ? undefined : Math.min(1, used) })
   }
   for (const c of d.components.filter((x) => x.state === 'active')) {
-    const l = componentLife(c, d.hours, today)
+    const l = componentLife(c, d.hours, today, rules)
     out.push({ id: c.id, name: `${componentName(c)} (TBO)`, kind: 'Komponente', days: l.days, label: l.label, tone: l.tone, tab: 'komponenten', used: l.used })
   }
   for (const x of d.docs.filter((y) => y.expires)) {
     const days = isoDays(x.expires!, today)
-    out.push({ id: x.id, name: x.name, kind: 'Dokument', days, label: days < 0 ? `seit ${dmy(x.expires!)} abgelaufen` : `bis ${dmy(x.expires!)}${days < 60 ? ` (in ${days} Tagen)` : ''}`, tone: days < 5 ? 'bad' : days < 45 ? 'warn' : 'ok', tab: 'dokumente', blocks: x.blocks })
+    out.push({ id: x.id, name: x.name, kind: 'Dokument', days, label: days < 0 ? `seit ${dmy(x.expires!)} abgelaufen` : `bis ${dmy(x.expires!)}${days < 60 ? ` (in ${days} Tagen)` : ''}`, tone: days < rules.docUrgent ? 'bad' : days < rules.docWarn ? 'warn' : 'ok', tab: 'dokumente', blocks: x.blocks })
   }
   return out.sort((a, b) => a.days - b.days)
 }
 /** A blocking document that has expired: the aircraft cannot be reserved until a new one is uploaded. */
 export const blockingExpired = (d: Detail, today: string) => d.docs.filter((x) => x.blocks && x.expires && x.expires < today)
+/** Why an aircraft is locked: by hand, in maintenance, or a blocking document has expired. */
+export const lockedReason = (status: 'bereit' | 'wartung' | 'dokument', d: Detail, today: string): string | null =>
+  d.lock ? d.lock.reason : status === 'wartung' ? 'in Wartung' : blockingExpired(d, today)[0] ? `${blockingExpired(d, today)[0].name} abgelaufen` : null
 /**
  * Why an aircraft cannot be reserved (and so cannot fly: there is no flight without a reservation, otherwise nobody knows where the aircraft
- * is): in maintenance, or a blocking document has expired. `null` when it is free to use.
+ * is). `null` when it is free to use, also through an exception that was allowed with a reason.
  */
 export const groundedReason = (status: 'bereit' | 'wartung' | 'dokument', d: Detail, today: string): string | null =>
-  status === 'wartung' ? 'in Wartung' : blockingExpired(d, today)[0] ? `${blockingExpired(d, today)[0].name} abgelaufen` : null
-export const docState = (x: Pick<AcDoc, 'expires'>, today: string): { tone: Tone | 'none'; label: string } => {
+  (d.exception && d.exception.until >= today ? null : lockedReason(status, d, today))
+export const docState = (x: Pick<AcDoc, 'expires'>, today: string, rules = DEFAULT_AIRCRAFT_RULES): { tone: Tone | 'none'; label: string } => {
   if (!x.expires) return { tone: 'none', label: 'Ohne Ablauf' }
   const days = isoDays(x.expires, today)
-  return days < 0 ? { tone: 'bad', label: 'Abgelaufen' } : days < 45 ? { tone: 'warn', label: `Läuft in ${days} Tagen ab` } : { tone: 'ok', label: 'Gültig' }
+  return days < 0 ? { tone: 'bad', label: 'Abgelaufen' } : days < rules.docWarn ? { tone: 'warn', label: `Läuft in ${days} Tagen ab` } : { tone: 'ok', label: 'Gültig' }
 }
 /** Add months to an ISO date. */
 export function addMonthsIso(iso: string, months: number): string {

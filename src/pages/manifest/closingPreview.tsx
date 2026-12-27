@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { CASH_ID, eur } from '../../data'
 import { useApp } from '../../state'
 import { Card, Drawer } from '../../ui'
-import { mails } from '../store/data'
+import { mails } from '../club/mails'
 import { dmy } from './data'
 import { useDayCheck } from './dayCheck'
 
@@ -14,10 +14,10 @@ import { useDayCheck } from './dayCheck'
  * Kassier or Obmann check it and lock it ("Prüfen und festschreiben").
  */
 
-export type DayMailId = 'tandem_postponed' | 'booking_cancelled_contact' | 'account_minus'
+export type DayMailId = 'tandem_postponed' | 'no_show' | 'account_minus'
 export interface DayMail { key: string; mailId: DayMailId; /** Guest or member. */ who: string; /** Address, or who gets it. */ to: string; vars: Record<string, string> }
 
-/** The mail as it will be sent: subject and text of the catalog (Shop und Mails), with the placeholders filled. */
+/** The mail as it will be sent: subject and text of the catalog (Verein › Benachrichtigungen), with the placeholders filled. */
 export function renderMail(m: DayMail) {
   const def = mails.find((x) => x.id === m.mailId)
   const fill = (t: string) => t.replace(/\{(\w+)\}/g, (all, k: string) => m.vars[k] ?? all)

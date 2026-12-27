@@ -12,6 +12,7 @@ import FormsPage from './pages/FormsPage'
 import FlightPage, { flightPath } from './pages/FlightPage'
 import { TODAY_DAY } from './pages/manifest/data'
 import Logbook from './pages/Logbook'
+import Display from './pages/manifest/Display'
 import Manifest from './pages/Manifest'
 import DayBoard from './pages/manifest/DayBoard'
 import TandemCheckin from './pages/TandemCheckin'
@@ -33,25 +34,25 @@ import DevicePill from './session/DeviceMenu'
 import UserMenu from './session/UserMenu'
 import { useSession } from './session/session'
 
-type Need = Permission | Permission[] // an array means "any of these", like V1's requiredAnyPermission
+type Need = Permission | Permission[] // an array means "any of these"
 interface Item { to: string; label: string; icon: LucideIcon; perm?: Need; mobile?: boolean; group: string; area?: Area }
 
-/** Menu and permissions as in V1 (lib/main-nav.ts): every item names the permission that shows it. */
+/** Menu and permissions: every item names the permission that shows it. */
 const nav: Item[] = [
   { to: '/dashboard', label: 'Übersicht', icon: LayoutDashboard, mobile: true, group: '' },
   { to: '/reservierungen', label: 'Reservierungen', icon: Calendar, perm: 'aircraft.view', mobile: true, group: 'Fliegen', area: 'charter' },
   { to: '/flugzeuge', label: 'Flugzeuge', icon: Plane, perm: 'aircraft.view', group: 'Fliegen' },
   { to: '/bordbuch', label: 'Bordbuch', icon: BookOpen, perm: 'flight.log.view', group: 'Fliegen' },
-  { to: '/manifest', label: 'Manifest', icon: CalendarCheck, perm: 'manifest.view', mobile: true, group: 'Skydive', area: 'skydive' },
-  { to: '/tickets', label: 'Tickets und Voucher', icon: Ticket, perm: 'vouchers.view', group: 'Skydive', area: 'skydive' },
+  { to: '/manifest', label: 'Manifest', icon: CalendarCheck, perm: 'manifest.view', mobile: true, group: 'Sprungbetrieb', area: 'skydive' },
+  { to: '/tickets', label: 'Tickets und Gutscheine', icon: Ticket, perm: 'vouchers.view', group: 'Sprungbetrieb', area: 'skydive' },
   { to: '/mitglieder', label: 'Mitglieder', icon: Users, perm: 'members.view.all', group: 'Verein' },
   { to: '/formulare', label: 'Formulare', icon: FileText, perm: 'pdf_templates.manage', group: 'Verein' },
   { to: '/verein', label: 'Vereinseinstellungen', icon: Building2, perm: 'settings.edit.system', group: 'Verein' },
-  { to: '/shop', label: 'Shop und Mails', icon: Megaphone, perm: ['store.content.manage', 'store.requirements.manage', 'manifest.settings.edit'], group: 'Verein', area: 'skydive' },
+  { to: '/shop', label: 'Shop', icon: Megaphone, perm: ['store.content.manage', 'store.requirements.manage', 'manifest.settings.edit'], group: 'Verein', area: 'tandem' },
   { to: '/finanzen', label: 'Finanzen', icon: Banknote, perm: 'billing.view.all', group: 'Finanzen' },
   { to: '/mein-konto', label: 'Mein Konto', icon: Wallet, perm: 'billing.view.own', mobile: true, group: 'Finanzen' },
 ]
-const groups = ['', 'Fliegen', 'Skydive', 'Verein', 'Finanzen']
+const groups = ['', 'Fliegen', 'Sprungbetrieb', 'Verein', 'Finanzen']
 const pcOnly = ['/finanzen', '/mitglieder', '/shop', '/tickets', '/formulare', '/verein']
 
 export default function App() {
@@ -75,9 +76,11 @@ export default function App() {
   )
 
   // Public pages have no menu and no login: the link from the mail goes straight to the form.
-  if (pathname.startsWith('/antrag/')) return <PublicApplication id={pathname.split('/')[2]} />
+  if (pathname.startsWith('/antrag/')) return <ModuleGate area="applications"><PublicApplication id={pathname.split('/')[2]} /></ModuleGate>
   // The tandem check-in runs on a second device (tablet at the entrance): no login, no menu.
-  if (pathname.startsWith('/checkin/')) return <ModuleGate area="skydive"><TandemCheckin dayId={pathname.split('/')[2]} /></ModuleGate>
+  if (pathname.startsWith('/checkin/')) return <ModuleGate area="tandem"><TandemCheckin dayId={pathname.split('/')[2]} /></ModuleGate>
+  // Second screen at the drop zone: no login, no menu, nothing to operate.
+  if (pathname.startsWith('/anzeige/')) return <ModuleGate area="skydive"><Display dayId={pathname.split('/')[2]} /></ModuleGate>
   if (!session) return <Login />
 
   const guard = (need: Need, el: ReactNode) => (can(need) ? el : <NoAccess need={need} holders={needers(need)} role={persona.role} />)
@@ -96,7 +99,7 @@ export default function App() {
         </nav>
       </aside>
 
-      <div className="order-1 flex min-h-0 flex-1 flex-col md:order-2">
+      <div className="order-1 flex min-h-0 min-w-0 flex-1 flex-col md:order-2">
       <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 md:justify-end md:px-6">
         <span className="flex items-center gap-2 font-semibold md:hidden"><Logo size={26} />FlightHub</span>
         <div className="flex items-center gap-2"><DevicePill /><UserMenu /></div>
@@ -121,7 +124,7 @@ export default function App() {
             <Route path="/mitglieder" element={guard('members.view.all', <Members />)} />
             <Route path="/mitglieder/:id" element={guard('members.view.all', <MemberFile />)} />
             <Route path="/formulare" element={guard('pdf_templates.manage', <FormsPage />)} />
-            <Route path="/shop" element={guard(['store.content.manage', 'store.requirements.manage', 'manifest.settings.edit'], <ModuleGate area="skydive"><Shop /></ModuleGate>)} />
+            <Route path="/shop" element={guard(['store.content.manage', 'store.requirements.manage', 'manifest.settings.edit'], <ModuleGate area="tandem"><Shop /></ModuleGate>)} />
             <Route path="/finanzen" element={guard('billing.view.all', <Finance />)} />
             <Route path="/verein" element={guard('settings.edit.system', <Club />)} />
             <Route path="/einstellungen" element={<Settings />} />

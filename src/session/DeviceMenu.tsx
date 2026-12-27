@@ -7,11 +7,11 @@ import { useSession } from './session'
 const mm = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`
 
 /**
- * Top right, next to the user menu. Only visible on a public device: a small pill with the time left, a click opens what you can do
- * (confirm now for sensitive actions, or trust this device). On a trusted device there is nothing to show.
+ * Top right, next to the user menu. Only visible on a public device: a small pill with the time left, a click lets you trust this device.
+ * Sensitive actions ask for the confirmation themselves, so there is nothing to confirm in advance. On a trusted device there is nothing to show.
  */
 export default function DevicePill() {
-  const { session, msLeft, elevated, stepUp, trustDevice, fastForward } = useSession()
+  const { session, msLeft, elevated, trustDevice, fastForward } = useSession()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -27,10 +27,7 @@ export default function DevicePill() {
       {open && (
         <div className="absolute right-0 top-full z-30 mt-2 w-72 space-y-3 rounded-xl border border-line bg-surface p-4 text-sm shadow-lg">
           <div className="font-semibold">Öffentliches Gerät</div>
-          <div className="space-y-2">
-            <Button variant="primary" className="w-full" onClick={() => { setOpen(false); stepUp(() => {}) }}>{elevated ? 'Neu bestätigen' : 'Identität bestätigen'}</Button>
-            <Button className="w-full" onClick={() => { setOpen(false); trustDevice() }}>Diesem Gerät vertrauen</Button>
-          </div>
+          <Button variant="primary" className="w-full" onClick={() => { setOpen(false); trustDevice() }}>Diesem Gerät vertrauen</Button>
           <button onClick={() => { setOpen(false); fastForward() }} className="text-xs text-muted hover:text-ink">Zeit vorspulen (nur Dummy)</button>
         </div>
       )}

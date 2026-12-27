@@ -1,4 +1,6 @@
 import clsx from 'clsx'
+import { eur } from '../../data'
+import { type Ledger } from './ledger'
 
 /** From this confidence on a suggestion counts as safe. */
 export const SAFE = 0.85
@@ -7,6 +9,12 @@ export const confLabel = (c: number) => (c >= SAFE ? 'sicher' : c >= 0.6 ? 'bitt
 export const Dot = ({ c }: { c: number }) => <span className={clsx('inline-block h-2 w-2 shrink-0 rounded-full', { ok: 'bg-ok', warn: 'bg-warn', bad: 'bg-bad' }[confTone(c)])} />
 export const cents = (s: string) => Math.round(Number(s.replace(',', '.')) * 100)
 export const euros = (c: number) => String(c / 100).replace('.', ',')
+
+/** A cash box cannot go below zero: why this much cannot be taken out, or null. Other accounts are not limited here. */
+export const cashLack = (ledger: Ledger, accountId: string, out: number) => {
+  const a = ledger.accounts.find((x) => x.id === accountId)
+  return a?.kind === 'bar' && out > 0 && ledger.balanceOf(accountId) - out < -0.004 ? `In „${a.name}“ sind nur ${eur(ledger.balanceOf(accountId))}.` : null
+}
 
 /** Opens the file of an invoice. The dummy keeps no files: it shows a placeholder. */
 export function openReceiptFile(name: string) {

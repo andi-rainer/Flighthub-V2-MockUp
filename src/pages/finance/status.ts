@@ -1,4 +1,4 @@
-import { eur, type BankLine } from '../../data'
+import { eur, type BankLine, type Receipt } from '../../data'
 import { STATEMENT, type Ledger } from './ledger'
 export { STATEMENT }
 import { docsOfLine, DOC_TITLE } from './memberDocs'
@@ -21,7 +21,16 @@ export const STATUS: Record<LineStatus, { label: string; tone: 'warn' | 'ok' | '
 }
 
 /** The invoices on a booking and whether they cover its amount. */
-export const receiptsOf = (l: BankLine, ledger: Ledger) => ledger.receipts.filter((r) => r.lineId === l.id)
+export const receiptsOf = (l: BankLine, ledger: Ledger): Receipt[] => ledger.receipts.flatMap((r) => {
+  if (r.lineId === l.id) return [r]
+  // Paid in parts: the invoice counts on this booking with the part it got.
+  const part = r.parts?.find((p) => p.lineId === l.id)
+  return part ? [{ ...r, amount: part.amount }] : []
+})
+/** What is still to pay of a supplier invoice; parts that were paid are taken off. */
+export const openOfReceipt = (r: Receipt) => (r.lineId ? 0 : Math.round((r.amount - (r.parts ?? []).reduce((n, p) => n + p.amount, 0)) * 100) / 100)
+/** A supplier invoice (no Auslage) that is not fully paid. */
+export const isUnpaid = (r: Receipt, ledger: Ledger) => !r.lineId && !r.outgoing && !ledger.expenseOf(r.id) && openOfReceipt(r) !== 0
 /** Signed: a credit note (negative) reduces the invoices it belongs to; compared with the line as an absolute amount. */
 export const receiptSum = (rs: { amount: number }[]) => Math.abs(Math.round(rs.reduce((n, r) => n + r.amount, 0) * 100))
 
@@ -70,6 +79,7 @@ export function ownDocsOf(l: BankLine, ledger: Ledger): OwnDoc[] {
       const d = docs.find((x) => x.memberId === target.memberId)
       return [{ kind: 'betriebskonto', label: d ? `${DOC_TITLE[d.kind]} ${d.no}` : l.amount > 0 ? 'Einzahlungsbestätigung' : 'Auszahlungsbeleg', amount, memberId: target.memberId, code: d?.no }]
     }
+    if (target.kind === 'kredit') return [{ kind: 'gegenbuchung', label: target.label, amount }]
     if (target.kind === 'umbuchung') return [{ kind: 'gegenbuchung', label: 'Gegenbuchung', amount }]
     return []
   })

@@ -3,7 +3,7 @@ import { Banknote, Bell, ExternalLink, FileText, HandCoins, Landmark, Paperclip,
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { TODAY_ISO, useApp } from '../../state'
-import { CASH_ID, eur, members, type Member } from '../../data'
+import { CARD_ID, CASH_ID, eur, members, type Member } from '../../data'
 import MemberPicker from '../../MemberPicker'
 import { useSession } from '../../session/session'
 import { ActionPanel, Badge, Button, Card, Drawer, field, RowMenu, Segmented, Stat, useConfirm, usePaging } from '../../ui'
@@ -12,17 +12,15 @@ import { dmy } from '../manifest/data'
 import { Provisional, useProvisional } from '../manifest/closingPreview'
 import { ExpenseDrawer, ExpenseForm } from './Expense'
 import { type Entry, type Ledger } from './ledger'
-import { openReceiptFile } from './parts'
+import { cashLack, openReceiptFile } from './parts'
 import { InterimDrawer, payRef, StatementDrawer, StatementSheet } from './Statement'
-import { CapSettings, capOf, DepositSplit, depositBlocked, DocChip, docOfEntry, DOC_TITLE, interimOf, invoiceNo, isCharge, MoneyDocDrawer, PayoutPanel, recordDeposit, setCaps, useMoneyDocs, type Interim, type MoneyDoc } from './memberDocs'
+import { CapSettings, capOf, DepositSplit, depositBlocked, DocChip, docOfEntry, DOC_TITLE, interimOf, invoiceNo, isCharge, MoneyDocDrawer, PayoutOrders, PayoutPanel, recordDeposit, setCaps, useMoneyDocs, type Interim, type MoneyDoc } from './memberDocs'
 
 const FROM_ACCOUNTS = comingFrom({ label: 'Betriebskonten', to: '/finanzen?tab=konten' })
 
 type Chip = 'nonzero' | 'minus' | 'active'
-type View = 'alle' | 'offen'
 
 const dm = (iso: string) => dmy(iso).slice(0, 6)
-const lastPayment = (h: Entry[]) => h.find((e) => e.amount > 0 && !e.storno && !e.reversed)
 
 export default function Accounts({ ledger }: { ledger: Ledger }) {
   const nav = useNavigate()
@@ -30,18 +28,14 @@ export default function Accounts({ ledger }: { ledger: Ledger }) {
   const { hasAccount, windDown, can } = useApp()
   const { guarded } = useSession()
   const { accountRules: rules, reminders } = ledger
-  const view: View = params.get('ansicht') === 'offen' ? 'offen' : 'alle'
-  // The view lives in the address, next to the tab.
-  const setView = (v: View) => setParams((p) => { const n = new URLSearchParams(p); if (v === 'offen') n.set('ansicht', 'offen'); else n.delete('ansicht'); n.delete('filter'); return n }, { replace: true })
   const [q, setQ] = useState('')
   const [chips, setChips] = useState<Chip[]>(() => (params.get('filter') === 'minus' ? ['minus'] : []))
-  const [sel, setSel] = useState<string[]>([])
   const [openId, setOpenId] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const [expense, setExpense] = useState(false)
   const [remind, setRemind] = useState<string[] | null>(null)
   const [stmt, setStmt] = useState<string | null>(null)
-  const [limits, setLimits] = useState<{ remind: string; low: string; cap: string; caps: { memberId: string; amount: string }[] } | null>(null)
+  const [limits, setLimits] = useState<{ low: string; cap: string; caps: { memberId: string; amount: string }[] } | null>(null)
   const money = useMoneyDocs()
   const bal = (m: Member) => ledger.balances[m.id] ?? 0
   // Only members whose membership type has a Betriebskonto show up here at all.
@@ -51,48 +45,43 @@ export default function Accounts({ ledger }: { ledger: Ledger }) {
   const toggleChip = (c: Chip) => setChips((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]))
 
   const matches = withAccount.filter((m) => m.name.toLowerCase().includes(q.toLowerCase()))
-  const overdue = withAccount.filter((m) => bal(m) < rules.remindBelow).sort((a, b) => bal(a) - bal(b))
-  const list = view === 'offen' ? overdue.filter((m) => matches.includes(m)) : matches.filter((m) => chips.every((c) => test[c](m)))
-  const paging = usePaging(list, `${view}|${q}|${chips.join()}`)
+  const list = matches.filter((m) => chips.every((c) => test[c](m)))
+  const paging = usePaging(list, `${q}|${chips.join()}`)
   const owed = withAccount.reduce((n, m) => n + Math.min(0, bal(m)), 0)
   const credit = withAccount.reduce((n, m) => n + Math.max(0, bal(m)), 0)
   const inMinus = withAccount.filter((m) => bal(m) < 0).length
   const incoming = ledger.lines.filter((l) => l.amount > 0 && !ledger.done[l.id])
   const open = withAccount.find((m) => m.id === openId) ?? null
   const chipLabels: [Chip, string][] = [['nonzero', 'Saldo ungleich 0'], ['minus', 'Im Minus'], ['active', 'Nur aktive']]
-  const allSelected = list.length > 0 && list.every((m) => sel.includes(m.id))
-  const chosen = sel.filter((id) => list.some((m) => m.id === id))
 
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat compact label="Offen bei Mitgliedern" value={eur(owed)} tone={owed < 0 ? 'bad' : undefined} hint={`${inMinus} im Minus`} />
         <Stat compact label="Vorauszahlungen" value={eur(credit)} hint={`${withAccount.filter((m) => bal(m) > 0).length} mit Guthaben`} />
-        <Stat compact label="Offene Posten" value={`${overdue.length}`} tone={overdue.length ? 'bad' : undefined} hint={`ab ${eur(rules.remindBelow)}`} />
+        <Link to="/finanzen?tab=offene" className="block"><Stat compact label="Im Minus" value={`${inMinus}`} tone={inMinus ? 'bad' : undefined} hint="Offene Posten und Mahnlauf" /></Link>
         <Link to={`/finanzen?tab=bank&konto=${CASH_ID}`} className="block"><Stat compact label="Kassa (Bargeld)" value={eur(ledger.cash)} hint="Buchungen der Kassa" /></Link>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Segmented<View> value={view} onChange={setView} options={[{ value: 'alle', label: 'Alle Konten' }, { value: 'offen', label: `Offene Posten (${overdue.length})` }]} />
         <div className="relative">
           <Search size={16} className="absolute left-3 top-2.5 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Mitglied suchen" className="h-9 w-48 rounded-lg border border-line bg-surface pl-9 pr-3 text-sm outline-none focus:border-brand" />
         </div>
-        {view === 'alle' && chipLabels.map(([c, label]) => (
+        {chipLabels.map(([c, label]) => (
           <button key={c} onClick={() => toggleChip(c)} className={clsx('rounded-full border px-3 py-1 text-sm', chips.includes(c) ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-surface text-muted hover:text-ink')}>{label}</button>
         ))}
-        {view === 'alle' && chips.length > 0 && <button onClick={() => setChips([])} className="text-sm text-brand">Zurücksetzen</button>}
-        <span className="ml-auto text-xs text-muted">{list.length} von {view === 'offen' ? overdue.length : withAccount.length}{hidden > 0 && view === 'alle' && ` · ${hidden} ohne Konto nicht gelistet`}</span>
-        {can('billing.accounts.manage') && <Button onClick={() => setLimits({ remind: String(-rules.remindBelow), low: String(rules.lowBelow), cap: String(money.defaultCap), caps: Object.entries(money.caps).map(([memberId, n]) => ({ memberId, amount: String(n) })) })}><Settings2 size={16} /> Grenzen</Button>}
-        <Button onClick={() => setExpense(true)}><Receipt size={16} /> Auslage erfassen</Button>
-        <Button onClick={() => setPicking(true)}><Banknote size={16} /> Einzahlung bar buchen</Button>
+        {chips.length > 0 && <button onClick={() => setChips([])} className="text-sm text-brand">Zurücksetzen</button>}
+        <span className="ml-auto text-xs text-muted">{list.length} von {withAccount.length}{hidden > 0 && ` · ${hidden} ohne Konto nicht gelistet`}</span>
+        {can('billing.accounts.manage') && <Button onClick={() => setLimits({ low: String(rules.lowBelow), cap: money.defaultCap ? String(money.defaultCap) : '', caps: Object.entries(money.caps).map(([memberId, n]) => ({ memberId, amount: String(n) })) })}><Settings2 size={16} /> Grenzen</Button>}
+        {can('billing.bank.manage') && <Button onClick={() => setExpense(true)}><Receipt size={16} /> Auslage erfassen</Button>}
+        {can('billing.transactions.create') && <Button onClick={() => setPicking(true)}><Banknote size={16} /> Einzahlung bar buchen</Button>}
       </div>
 
       {limits && (
-        <ActionPanel title="Grenzen der Betriebskonten" confirm="Speichern" onCancel={() => setLimits(null)} disabled={!(Number(limits.remind) > 0) || !(Number(limits.low) >= 0) || !(Number(limits.cap) > 0) || limits.caps.some((c) => !(Number(c.amount) > 0))}
-          onConfirm={() => { guarded('billing.accounts.manage', () => { ledger.setAccountRules({ remindBelow: -Math.abs(Number(limits.remind)), lowBelow: Math.abs(Number(limits.low)) }); setCaps(Number(limits.cap), Object.fromEntries(limits.caps.map((c) => [c.memberId, Number(c.amount)]))); setLimits(null) }) }}>
+        <ActionPanel title="Grenzen der Betriebskonten" confirm="Speichern" onCancel={() => setLimits(null)} disabled={!(Number(limits.low) >= 0) || !(Number(limits.cap || 0) >= 0) || limits.caps.some((c) => !(Number(c.amount) > 0))}
+          onConfirm={() => { guarded('billing.accounts.manage', () => { ledger.setAccountRules({ ...rules, lowBelow: Math.abs(Number(limits.low)) }); setCaps(Number(limits.cap || 0), Object.fromEntries(limits.caps.map((c) => [c.memberId, Number(c.amount)]))); setLimits(null) }) }}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm font-medium">Offene Posten ab einem Minus von (€)<input inputMode="decimal" value={limits.remind} onChange={(e) => setLimits({ ...limits, remind: e.target.value })} className={clsx(field, 'mt-1 w-full tabular-nums')} /></label>
             <label className="block text-sm font-medium">Hinweis an das Mitglied unter einem Guthaben von (€)<input inputMode="decimal" value={limits.low} onChange={(e) => setLimits({ ...limits, low: e.target.value })} className={clsx(field, 'mt-1 w-full tabular-nums')} /></label>
           </div>
           <div className="mt-3 border-t border-line pt-3"><CapSettings value={limits} onChange={(v) => setLimits({ ...limits, ...v })} /></div>
@@ -106,22 +95,12 @@ export default function Accounts({ ledger }: { ledger: Ledger }) {
         </Card>
       )}
 
-      <Statements count={withAccount.length} minus={inMinus} plus={withAccount.filter((m) => bal(m) > 0).length} />
-
-      {view === 'offen' && chosen.length > 0 && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-brand/30 bg-brand-soft px-4 py-2 text-sm">
-          <span>{chosen.length} ausgewählt, zusammen {eur(chosen.reduce((n, id) => n + (ledger.balances[id] ?? 0), 0))}</span>
-          <Button variant="primary" onClick={() => setRemind(chosen)}><Bell size={16} /> Zahlungserinnerung senden ({chosen.length})</Button>
-        </div>
-      )}
-
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted">
             <tr>
-              {view === 'offen' && <th className="w-10 px-4 py-2"><input type="checkbox" aria-label="Alle auswählen" checked={allSelected} onChange={() => setSel(allSelected ? sel.filter((id) => !list.some((m) => m.id === id)) : [...new Set([...sel, ...list.map((m) => m.id)])])} /></th>}
               <th className="px-4 py-2 font-medium">Mitglied</th>
-              <th className="hidden px-4 py-2 font-medium sm:table-cell">{view === 'offen' ? 'Letzte Einzahlung' : 'Letzte Buchung'}</th>
+              <th className="hidden px-4 py-2 font-medium sm:table-cell">Letzte Buchung</th>
               <th className="hidden px-4 py-2 font-medium md:table-cell">Zahlungserinnerung</th>
               <th className="hidden px-4 py-2 text-right font-medium lg:table-cell">Vorauszahlung</th>
               <th className="px-4 py-2 text-right font-medium">Kontostand</th><th className="w-52 px-2 py-3" />
@@ -131,30 +110,28 @@ export default function Accounts({ ledger }: { ledger: Ledger }) {
             {paging.rows.map((m) => {
               const h = ledger.history[m.id] ?? []
               const last = h[0]
-              const pay = lastPayment(h)
               const r = reminders[m.id]
               return (
                 <tr key={m.id} onClick={() => nav(`/mitglieder/${m.id}?tab=konto`, FROM_ACCOUNTS)} className="cursor-pointer hover:bg-slate-50">
-                  {view === 'offen' && <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`${m.name} auswählen`} checked={sel.includes(m.id)} onChange={() => setSel(sel.includes(m.id) ? sel.filter((id) => id !== m.id) : [...sel, m.id])} /></td>}
                   <td className="whitespace-nowrap px-4 py-2 font-medium">{m.name}{windDown(m.id) && <span className="ml-2"><Badge tone="warn">läuft aus</Badge></span>}</td>
-                  <td className="hidden px-4 py-2 text-muted sm:table-cell">{view === 'offen' ? (pay ? `${pay.date} ${eur(pay.amount)}` : '–') : last ? `${last.date} ${last.text}` : '–'}</td>
+                  <td className="hidden px-4 py-2 text-muted sm:table-cell">{last ? `${last.date} ${last.text}` : '–'}</td>
                   <td className="hidden px-4 py-2 md:table-cell">{r ? <span className="text-xs text-muted">erinnert am {dm(r.at)}{r.count > 1 && ` (${r.count}×)`}</span> : bal(m) < 0 ? <span className="text-xs text-muted">nicht erinnert</span> : null}</td>
                   <td className="hidden px-4 py-2 text-right tabular-nums text-brand lg:table-cell">{bal(m) > 0 ? <span className={clsx(bal(m) > capOf(m.id, money) && 'font-semibold text-amber-900')}>{eur(bal(m))}</span> : ''}</td>
                   <td className={clsx('px-4 py-2 text-right font-semibold tabular-nums', bal(m) < 0 && 'text-bad')}>{eur(bal(m))}</td>
                   <td className="px-2 py-1.5">
                     <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                      {view === 'offen' ? <Button onClick={() => setRemind([m.id])}><Bell size={14} /> Erinnern</Button> : <Button onClick={() => setOpenId(m.id)}>Einzahlung</Button>}
+                      {can('billing.transactions.create') && <Button onClick={() => setOpenId(m.id)}>Einzahlung</Button>}
                       <RowMenu actions={[
                         { label: 'Konto öffnen', onSelect: () => nav(`/mitglieder/${m.id}?tab=konto`, FROM_ACCOUNTS) },
-                        { label: 'Monatsrechnung ansehen', onSelect: () => setStmt(m.id) },
-                        ...(view === 'offen' ? [{ label: 'Einzahlung buchen', onSelect: () => setOpenId(m.id) }] : bal(m) < 0 ? [{ label: 'Zahlungserinnerung senden', onSelect: () => setRemind([m.id]) }] : []),
+                        { label: 'Monatsabrechnung ansehen', onSelect: () => setStmt(m.id) },
+                        ...(bal(m) < 0 ? [{ label: 'Zahlungserinnerung senden', onSelect: () => setRemind([m.id]) }] : []),
                       ]} />
                     </div>
                   </td>
                 </tr>
               )
             })}
-            {list.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-muted">{view === 'offen' ? `Kein Konto liegt unter ${eur(rules.remindBelow)}.` : 'Keine Konten.'}</td></tr>}
+            {list.length === 0 && <tr><td colSpan={7} className="px-4 py-6 text-center text-muted">Keine Konten.</td></tr>}
           </tbody>
         </table>
         {paging.bar}
@@ -168,68 +145,9 @@ export default function Accounts({ ledger }: { ledger: Ledger }) {
         </div>
       </Drawer>
       <AccountDrawer member={open} ledger={ledger} onClose={() => setOpenId(null)} />
-      <ReminderDrawer ids={remind} ledger={ledger} onClose={() => setRemind(null)} onSent={(ids) => setSel(sel.filter((id) => !ids.includes(id)))} />
+      <ReminderDrawer ids={remind} ledger={ledger} onClose={() => setRemind(null)} onSent={() => undefined} />
       <StatementDrawer memberId={stmt} onClose={() => setStmt(null)} />
     </div>
-  )
-}
-
-const stmtSteps: { id: 'entwurf' | 'freigabe' | 'versendet'; label: string }[] = [{ id: 'entwurf', label: 'Entwurf' }, { id: 'freigabe', label: 'Zur Freigabe' }, { id: 'versendet', label: 'Versendet' }]
-const STMT_MONTH = '2026-10'
-
-/** [Entwurf] Monatsrechnungen (the income document of the Betriebskonten): drafted automatically, sent only after the treasurer approved them. The state is kept in the ledger, the members see it in Mein Konto. */
-function Statements({ count, minus, plus }: { count: number; minus: number; plus: number }) {
-  const { ledger, can, persona } = useApp()
-  const { guarded } = useSession()
-  const [preview, setPreview] = useState(false)
-  const cf = useConfirm()
-  const s = ledger.statements[STMT_MONTH] ?? { state: 'entwurf' as const }
-  const at = stmtSteps.findIndex((x) => x.id === s.state)
-  const by = members.find((m) => m.id === persona.memberId)?.name ?? ''
-  const set = (state: typeof s.state) => guarded('billing.statements.approve', () => ledger.setStatement(STMT_MONTH, state, by))
-  const mayApprove = can('billing.statements.approve')
-  return (
-    <Card className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
-      <div className="min-w-0">
-        <div className="font-semibold">Monatsrechnungen Oktober 2026</div>
-        <div className="text-xs text-muted">{count} Rechnungen · {minus} im Minus (mit Zahlungshinweis) · {plus} mit Guthaben</div>
-      </div>
-      <ol className="flex items-center gap-1.5 text-xs">
-        {stmtSteps.map((x, i) => (
-          <li key={x.id} className="flex items-center gap-1.5">
-            <span className={clsx('rounded-full px-2.5 py-1 font-medium', i <= at ? 'bg-brand-soft text-brand' : 'bg-slate-100 text-muted')}>{x.label}</span>
-            {i < stmtSteps.length - 1 && <span className="text-slate-300">→</span>}
-          </li>
-        ))}
-      </ol>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => setPreview(true)}>Vorschau ansehen</Button>
-        {mayApprove && s.state === 'entwurf' && <Button variant="primary" onClick={() => set('freigabe')}>Zur Freigabe vorlegen</Button>}
-        {mayApprove && s.state === 'freigabe' && (
-          <>
-            <Button onClick={() => set('entwurf')}>Zurück an Entwurf</Button>
-            <Button variant="primary" onClick={() => cf.ask({ title: 'Monatsrechnungen senden?', lines: [`${count} Rechnungen Oktober 2026 gehen an die Mitglieder.`, `${minus} davon mit Zahlungshinweis.`, 'Danach nicht mehr änderbar.'], confirm: `An ${count} Mitglieder senden`, run: () => set('versendet') })}>Freigeben und an {count} Mitglieder senden</Button>
-          </>
-        )}
-        {s.state === 'versendet' && <Badge tone="ok">Versendet am {s.at ? dmy(s.at).slice(0, 6) : ''} an {count} Mitglieder{s.by ? ` · ${s.by}` : ''}</Badge>}
-      </div>
-      <StatementPreview open={preview} onClose={() => setPreview(false)} />
-      {cf.dialog}
-    </Card>
-  )
-}
-
-function StatementPreview({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { ledger, hasAccount } = useApp()
-  const [id, setId] = useState('m4')
-  const m = members.find((x) => x.id === id)
-  return (
-    <Drawer open={open} title="Vorschau Monatsrechnungen Oktober 2026" onClose={onClose}>
-      <div className="space-y-4">
-        <MemberPicker value={id} onChange={setId} allow={(x) => hasAccount(x.id)} ariaLabel="Mitglied für die Vorschau" info={(x) => <span className={clsx('tabular-nums', (ledger.balances[x.id] ?? 0) < 0 && 'text-bad')}>{eur(ledger.balances[x.id] ?? 0)}</span>} />
-        {m && <StatementSheet member={m} month="10" balance={ledger.balances[m.id] ?? 0} history={ledger.history[m.id] ?? []} />}
-      </div>
-    </Drawer>
   )
 }
 
@@ -273,7 +191,7 @@ function AccountDrawer({ member, ledger, onClose }: { member: Member | null; led
   )
 }
 
-const SOURCE_LABEL = { flug: 'Bordbuch', sprungtag: 'Sprungtag', bank: 'Bank', kassa: 'Kassa', auslage: 'Buchung', beitrag: 'Beitrag' } as const
+const SOURCE_LABEL = { flug: 'Bordbuch', sprungtag: 'Sprungtag', bank: 'Bank', kassa: 'Kassa', karte: 'Karte', sprungkarte: 'Sprungkarte', auslage: 'Buchung', beitrag: 'Beitrag' } as const
 
 /** Where a booking of the account comes from, as a link to the source and its booking on the money account. */
 function SourceLink({ e, ledger }: { e: Entry; ledger: Ledger }) {
@@ -282,6 +200,7 @@ function SourceLink({ e, ledger }: { e: Entry; ledger: Ledger }) {
   const line = s.lineId ? ledger.lines.find((l) => l.id === s.lineId) : undefined
   const to = s.kind === 'flug' ? '/bordbuch' : s.kind === 'sprungtag' ? '/manifest'
     : s.kind === 'bank' ? `/finanzen?tab=bank&konto=${line?.accountId ?? 'acc-bank'}${line ? `&line=${line.id}` : ''}`
+    : s.kind === 'sprungkarte' ? '/tickets?tab=karten' : s.kind === 'karte' ? `/finanzen?tab=bank&konto=${CARD_ID}${line ? `&line=${line.id}` : ''}`
     : s.kind === 'kassa' ? `/finanzen?tab=bank&konto=${CASH_ID}${line ? `&line=${line.id}` : ''}`
     : s.kind === 'auslage' ? `/finanzen?tab=auslagen${line ? `&ansicht=gebucht&line=${line.id}` : ''}` : '/finanzen?tab=bank'
   return <Link to={to} state={FROM_ACCOUNTS.state} title="Zur Quelle der Buchung" className="ml-2 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-px text-xs font-medium text-muted hover:text-brand">{SOURCE_LABEL[s.kind]}<ExternalLink size={10} /></Link>
@@ -326,12 +245,12 @@ export function AccountPanel({ member, ledger, wide = false }: { member: Member;
   /** A deposit is booked and its document (Quittung for cash, Einzahlungsbestätigung for a transfer) is made at once. Above the cap only by the treasurer. */
   const deposit = (via: 'bank' | 'kassa', value: number, dateIso: string, book: () => void, why = '', lineId?: string) => {
     const run = () => { book(); setJustMade(recordDeposit({ memberId: member.id, amount: value, balance, via, dateIso, lineId, reason: why, by })) }
-    if (balance + value > capOf(member.id, money)) guarded('billing.accounts.manage', run)
-    else run()
+    guarded(balance + value > capOf(member.id, money) ? 'billing.accounts.manage' : 'billing.transactions.create', run)
   }
   const askDeposit = (via: 'bank' | 'kassa', value: number, dateIso: string, book: () => void, why: string | undefined, lineId?: string, text?: string) => cf.ask({ title: via === 'kassa' ? 'Bar einbuchen?' : 'Überweisung zuweisen?', lines: [`${member.name}: ${eur(value)} auf das Betriebskonto`, text ?? (via === 'kassa' ? `Bar eingezahlt am ${dmy(dateIso)}, Kassa wird mehr.` : `Bankzeile vom ${dmy(dateIso)}`)], confirm: `${eur(value)} buchen`, run: () => deposit(via, value, dateIso, book, why, lineId) })
   const manage = wide && can('billing.accounts.manage')
   const stornoEntry = stornoAt !== null ? history[stornoAt] : undefined
+  const stornoLack = stornoEntry?.source?.kind === 'kassa' ? cashLack(ledger, CASH_ID, stornoEntry.amount) : null
 
   const actions = (
     <div className="space-y-4">
@@ -340,13 +259,13 @@ export function AccountPanel({ member, ledger, wide = false }: { member: Member;
           <div>
             <div className="text-xs font-medium uppercase tracking-wide text-muted">{balance > 0 ? 'Guthaben' : 'Kontostand'}</div>
             <div className={clsx('text-3xl font-semibold tabular-nums', balance < 0 && 'text-bad', balance > 0 && 'text-brand')}>{eur(balance)}</div>
-            {balance > 0 && <div className={clsx('text-xs', balance > capOf(member.id, money) ? 'font-medium text-amber-900' : 'text-muted')}>Obergrenze {eur(capOf(member.id, money))}</div>}
+            {balance > 0 && Number.isFinite(capOf(member.id, money)) && <div className={clsx('text-xs', balance > capOf(member.id, money) ? 'font-medium text-amber-900' : 'text-muted')}>Obergrenze {eur(capOf(member.id, money))}</div>}
           </div>
           {!depositing && !expensing && !paying && (
             <div className="flex flex-col items-end">
-              <button onClick={() => setDepositing(true)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-slate-100 hover:text-ink"><Banknote size={15} /> Bar einzahlen</button>
-              <button onClick={() => setExpensing(true)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-slate-100 hover:text-ink"><Receipt size={15} /> Auslage erfassen</button>
-              {balance < 0 && <button onClick={() => setRemind(true)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-slate-100 hover:text-ink"><Bell size={15} /> Zahlungserinnerung</button>}
+              {can('billing.transactions.create') && <button onClick={() => setDepositing(true)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-slate-100 hover:text-ink"><Banknote size={15} /> Bar einzahlen</button>}
+              {can('billing.bank.manage') && <button onClick={() => setExpensing(true)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-slate-100 hover:text-ink"><Receipt size={15} /> Auslage erfassen</button>}
+              {balance < 0 && can('billing.accounts.manage') && <button onClick={() => setRemind(true)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-slate-100 hover:text-ink"><Bell size={15} /> Zahlungserinnerung</button>}
               {balance > 0 && can('billing.accounts.manage') && <button onClick={() => setPaying(true)} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-slate-100 hover:text-ink"><HandCoins size={15} /> Guthaben auszahlen</button>}
             </div>
           )}
@@ -363,6 +282,7 @@ export function AccountPanel({ member, ledger, wide = false }: { member: Member;
       )}
 
       {paying && <PayoutPanel member={member} ledger={ledger} onDone={(d) => { setPaying(false); if (d) setJustMade(d) }} />}
+      <PayoutOrders memberId={member.id} ledger={ledger} />
 
       {expensing && (
         <section className="space-y-3 rounded-xl border border-line p-3">
@@ -390,7 +310,7 @@ export function AccountPanel({ member, ledger, wide = false }: { member: Member;
         </section>
       )}
 
-      {likely.length > 0 && (
+      {likely.length > 0 && can('billing.bank.manage') && (
         <section className="space-y-2">
           <h3 className="flex items-center gap-2 text-sm font-semibold"><Landmark size={16} /> Diese Überweisung passt zum Namen</h3>
           {likely.map((l) => (
@@ -415,10 +335,10 @@ export function AccountPanel({ member, ledger, wide = false }: { member: Member;
       <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Buchungen</h3><Button onClick={() => { setStmtMonth(undefined); setStmt(true) }}><FileText size={14} /> Monatsrechnung</Button></div>
       {interims.length > 0 && <div className="flex flex-wrap items-center gap-1 text-xs text-muted">Zwischenrechnungen{interims.map((z) => <DocChip key={z.no} label={`${z.no} · ${eur(z.total)}`} onOpen={() => setInterim(z)} />)}</div>}
       {stornoEntry && stornoAt !== null && (
-        <ActionPanel danger title={`Storno: ${stornoEntry.text}`} confirm={`${eur(-stornoEntry.amount)} stornieren`} disabled={!why.trim()} onCancel={() => { setStornoAt(null); setWhy('') }}
+        <ActionPanel danger title={`Storno: ${stornoEntry.text}`} confirm={`${eur(-stornoEntry.amount)} stornieren`} disabled={!why.trim() || !!stornoLack} onCancel={() => { setStornoAt(null); setWhy('') }}
           onConfirm={() => guarded('billing.accounts.manage', () => { ledger.storno(member.id, stornoAt, why); setStornoAt(null); setWhy('') })}>
           <label className="block text-sm font-medium">Grund<input autoFocus value={why} onChange={(e) => setWhy(e.target.value)} className={clsx(field, 'mt-1 w-full')} /></label>
-          {stornoEntry.source?.kind === 'kassa' && <p className="text-xs text-muted">Die Kassa wird mit gegengebucht ({eur(ledger.cash)} → {eur(ledger.cash - stornoEntry.amount)}).</p>}
+          {stornoLack ? <p className="text-xs text-bad">{stornoLack}</p> : stornoEntry.source?.kind === 'kassa' && <p className="text-xs text-muted">Die Kassa wird mit gegengebucht ({eur(ledger.cash)} → {eur(ledger.cash - stornoEntry.amount)}).</p>}
           {stornoEntry.source?.kind === 'bank' && <p className="text-xs text-muted">Die Bankzeile ist danach wieder offen.</p>}
         </ActionPanel>
       )}

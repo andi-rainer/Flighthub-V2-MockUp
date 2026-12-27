@@ -6,11 +6,13 @@
 import type { BookingSource } from '../manifest/data'
 
 // ---------- Catalog ----------
-export type CatalogKind = 'voucher' | 'ticket'
-export const KIND_NAME: Record<CatalogKind, string> = { voucher: 'Gutschein', ticket: 'Ticket' }
+export type CatalogKind = 'voucher' | 'ticket' | 'card'
+export const KIND_NAME: Record<CatalogKind, string> = { voucher: 'Gutschein', ticket: 'Ticket', card: 'Sprungkarte' }
 
 /** An old price (and validity) with the days it applied (ISO); `until` is the day the next version started. Archived, never edited. */
 export interface CatalogVersion { since: string; until: string; price: number; validityMonths?: number }
+/** Terms that start later; with `until` an Aktion that ends by itself and gives way to the usual terms. */
+export interface CatalogPlan { id: string; name?: string; since: string; until?: string; price: number; validityMonths?: number }
 export interface CatalogItem {
   id: string; kind: CatalogKind; name: string; nameEn: string
   /** Start of the codes: GS-1043. */
@@ -20,8 +22,11 @@ export interface CatalogItem {
   price: number
   /** Vouchers only: how long a voucher of this kind is valid. */
   validityMonths?: number
+  /** Sprungkarten only: how many jumps are on it. */
+  jumps?: number
   /** First day (ISO) of the current price. */
   since: string
+  planned?: CatalogPlan[]
   /** Earlier prices, newest first. */
   history: CatalogVersion[]
   /** Shop presentation, edited under Shop und Mails. */
@@ -31,9 +36,16 @@ export interface CatalogItem {
 export const DEFAULT_CATALOG: CatalogItem[] = [
   { id: 'p1', kind: 'ticket', name: 'Tandemsprung', nameEn: 'Tandem jump', price: 220, since: '2026-01-01', history: [{ since: '2025-01-01', until: '2026-01-01', price: 200 }], prefix: 'TB', active: true, templateId: 't3', description: 'Ca. 45 Sekunden freier Fall aus 4.000 m.', features: ['Tandem-Master', 'Ausrüstung', 'Einweisung'], shownOn: [{ page: 'bookings', label: 'Seite „Termin buchen“' }, { page: 'home', label: 'Karte „Direkt buchen“' }] },
   { id: 'p2', kind: 'ticket', name: 'Tandem + Video', nameEn: 'Tandem + video', price: 290, since: '2026-01-01', history: [], prefix: 'TV', active: true, templateId: 't3', description: 'Tandemsprung inklusive Video.', features: ['Tandem-Master', 'Ausrüstung', 'Video in HD'], shownOn: [{ page: 'bookings', label: 'Seite „Termin buchen“' }] },
-  { id: 'p3', kind: 'voucher', name: 'Tandem-Gutschein', nameEn: 'Tandem voucher', price: 220, validityMonths: 12, since: '2026-01-01', history: [{ since: '2025-01-01', until: '2026-01-01', price: 200, validityMonths: 12 }], prefix: 'GS', active: true, templateId: 't1', description: 'Gültig für einen Tandemsprung.', features: ['Tandemsprung', '12 Monate gültig'], shownOn: [{ page: 'vouchers', label: 'Seite „Gutscheine“' }, { page: 'home', label: 'Karte „Gutschein verschenken“' }] },
-  { id: 'p4', kind: 'voucher', name: 'Tandem + Video Gutschein', nameEn: 'Tandem + video voucher', price: 290, validityMonths: 12, since: '2026-01-01', history: [], prefix: 'GV', active: false, templateId: 't2', description: 'Mit Video-Paket.', features: ['Tandemsprung', 'Video'], shownOn: [{ page: 'vouchers', label: 'Seite „Gutscheine“' }] },
+  { id: 'p3', kind: 'voucher', name: 'Tandem-Gutschein', nameEn: 'Tandem voucher', price: 220, validityMonths: 36, since: '2026-01-01', history: [{ since: '2025-01-01', until: '2026-01-01', price: 200, validityMonths: 36 }], prefix: 'GS', active: true, planned: [{ id: 'pl1', name: 'Weihnachtsaktion', since: '2026-12-01', until: '2026-12-24', price: 199, validityMonths: 36 }], templateId: 't1', description: 'Gültig für einen Tandemsprung.', features: ['Tandemsprung', '3 Jahre gültig'], shownOn: [{ page: 'vouchers', label: 'Seite „Gutscheine“' }, { page: 'home', label: 'Karte „Gutschein verschenken“' }] },
+  { id: 'p4', kind: 'voucher', name: 'Tandem + Video Gutschein', nameEn: 'Tandem + video voucher', price: 290, validityMonths: 36, since: '2026-01-01', history: [], prefix: 'GV', active: false, templateId: 't2', description: 'Mit Video-Paket.', features: ['Tandemsprung', 'Video'], shownOn: [{ page: 'vouchers', label: 'Seite „Gutscheine“' }] },
+  { id: 'p5', kind: 'card', name: '10er-Sprungkarte', nameEn: '10 jump card', price: 260, jumps: 10, since: '2026-01-01', history: [], prefix: 'SK', active: true, templateId: 't3', description: 'Zehn Sprünge für Sportspringer.', features: ['10 Sprünge', 'nicht übertragbar'], shownOn: [] },
 ]
+
+/** The terms that apply on a day: an Aktion or a planned change that has started, otherwise the current ones. */
+export function termsOn(i: CatalogItem, iso: string): { price: number; validityMonths?: number; plan?: CatalogPlan } {
+  const plan = (i.planned ?? []).filter((p) => p.since <= iso && (!p.until || iso <= p.until)).sort((a, b) => Number(!!b.until) - Number(!!a.until) || b.since.localeCompare(a.since))[0]
+  return plan ? { price: plan.price, validityMonths: plan.validityMonths ?? i.validityMonths, plan } : { price: i.price, validityMonths: i.validityMonths }
+}
 
 const sameTerms = (a: Pick<CatalogItem, 'price' | 'validityMonths'>, b: Pick<CatalogItem, 'price' | 'validityMonths'>) => a.price === b.price && a.validityMonths === b.validityMonths
 /**
@@ -48,9 +60,9 @@ export function saveCatalogItem(old: CatalogItem | undefined, next: CatalogItem,
 // ---------- Shared ----------
 export interface Person { first: string; last: string; email: string; phone?: string }
 export const fullName = (p: Pick<Person, 'first' | 'last'>) => `${p.first} ${p.last}`.trim()
-/** `legacy`: paid in the earlier system, there is no posting in Finanzen. */
-export type PayMethod = 'online' | 'bank' | 'cash' | 'legacy'
-export const PAY_NAME: Record<PayMethod, string> = { online: 'Online', bank: 'Überweisung', cash: 'Bar', legacy: 'Altsystem' }
+/** `legacy`: an adopted voucher, sold and paid outside FlightHub; there is no posting in Finanzen. */
+export type PayMethod = 'online' | 'bank' | 'cash' | 'card' | 'legacy'
+export const PAY_NAME: Record<PayMethod, string> = { online: 'Online', bank: 'Überweisung', cash: 'Bar', card: 'Karte', legacy: 'Übernommen' }
 /**
  * A staff member checked the confirmation of a bank transfer although the money is not in Finanzen yet (the guest may fly meanwhile).
  * It is NOT a payment: the treasurer still assigns the real bank line later, which clears the proof.
@@ -63,7 +75,7 @@ export interface LogEntry { id: string; at: string; by: string; kind: 'event' | 
 export const nextCode = (prefix: string, codes: string[]) => `${prefix}-${Math.max(1000, ...codes.filter((c) => c.startsWith(`${prefix}-`)).map((c) => Number(c.split('-')[1]) || 0)) + 1}`
 
 // ---------- Vouchers ----------
-export type VoucherStatus = 'active' | 'unpaid' | 'reserved' | 'pre_scheduled' | 'redeemed' | 'redeemed_noshow' | 'expired' | 'cancelled'
+export type VoucherStatus = 'active' | 'unpaid' | 'reserved' | 'pre_scheduled' | 'redeemed' | 'redeemed_noshow' | 'cancelled' | 'written_off'
 export const VOUCHER_STATUS: Record<VoucherStatus, { label: string; tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral' }> = {
   active: { label: 'Offen', tone: 'ok' },
   unpaid: { label: 'Unbezahlt', tone: 'warn' },
@@ -71,8 +83,8 @@ export const VOUCHER_STATUS: Record<VoucherStatus, { label: string; tone: 'ok' |
   pre_scheduled: { label: 'Wunschtermin', tone: 'warn' },
   redeemed: { label: 'Eingelöst', tone: 'neutral' },
   redeemed_noshow: { label: 'Nicht erschienen', tone: 'bad' },
-  expired: { label: 'Abgelaufen', tone: 'neutral' },
   cancelled: { label: 'Storniert', tone: 'bad' },
+  written_off: { label: 'Ausgebucht', tone: 'neutral' },
 }
 export interface Voucher {
   code: string; typeId: string; buyer: Person
@@ -81,6 +93,16 @@ export interface Voucher {
   /** What the buyer paid; the catalog price of that day. */
   price: number; pay: PayMethod; paid: boolean
   proof?: PayProof
+  /** Paid in parts: what came in so far. Paid is only who paid the whole price. */
+  received?: number
+  /** Paid on top of the price, because the voucher was redeemed after its date. */
+  topUp?: number
+  /** A top-up that was agreed and is not paid yet. */
+  topUpOpen?: number
+  /** Decision after the date (or after a no-show): may be used again, by whom and how. */
+  released?: { by: string; /** ISO */ at: string; how: 'ohne Aufpreis' | 'mit Aufzahlung' | 'verlängert' }
+  /** The guest asked what to do with the voucher after its date. */
+  request?: { /** ISO */ at: string; text: string }
   /** Day the money came in (ISO) and the posting in Finanzen (bank line or cash line) that shows it. */
   paidOn?: string; payLineId?: string
   status: VoucherStatus
@@ -89,14 +111,16 @@ export interface Voucher {
   /** A date only pencilled in: it does not take a place in a window. */
   wishDay?: string
   message?: string
-  /** Entered from an older system with its own code. */
+  /** Cancelled and the money went back. */
+  refunded?: boolean
+  /** Adopted: sold and paid outside FlightHub, with its own code. */
   legacy?: boolean
   cancelReason?: string; statusBeforeCancel?: VoucherStatus
   log: LogEntry[]
 }
 
 /** Cancelled and the money is back with the buyer only once it was refunded. */
-export const refundOpen = (t: Ticket) => t.status === 'cancelled' && t.paid && !t.refunded && t.price > 0
+export const refundOpen = (t: Pick<Ticket, 'paid' | 'refunded' | 'price'> & { status: string }) => t.status === 'cancelled' && t.paid && !t.refunded && t.price > 0
 
 /** Redeeming, moving and extending only make sense while the voucher can still be used. */
 export const isUsable = (v: Pick<Voucher, 'status'>) => v.status === 'active' || v.status === 'unpaid' || v.status === 'reserved' || v.status === 'pre_scheduled'
@@ -104,6 +128,19 @@ export const isUsable = (v: Pick<Voucher, 'status'>) => v.status === 'active' ||
 export const daysLeft = (iso: string, todayIso: string) => Math.round((Date.parse(iso) - Date.parse(todayIso)) / 86400000)
 export const SOON_DAYS = 30
 /** The voucher is usable and runs out within the warning time. */
+/** The date has passed and nobody has decided yet: the guest cannot redeem it, the staff sees a warning. Nothing expires by itself. */
+export const isExpired = (v: Voucher, todayIso: string) => isUsable(v) && !v.released && v.validUntil < todayIso
+/** Waiting for a decision: the date has passed and the guest has asked. */
+export const asksFor = (v: Voucher) => !!v.request && !v.released && (isUsable(v) || v.status === 'redeemed_noshow')
+/** Set per club: days before the jump until which a guest may move it, and the age from which an open voucher counts as old. */
+export interface SaleRules { moveDays: number; oldYears: number }
+export const DEFAULT_SALE_RULES: SaleRules = { moveDays: 7, oldYears: 3 }
+/** Older than the club's limit and still open: an own group in list and evaluation. */
+export const isOld = (v: Voucher, todayIso: string, years: number) => isUsable(v) && addMonths(v.bought, years * 12) < todayIso
+/** What is still to pay of the price. */
+export const openAmount = (x: Pick<Voucher, 'price' | 'paid' | 'received'>) => (x.paid ? 0 : Math.round((x.price - (x.received ?? 0)) * 100) / 100)
+/** Bought in the shop within 14 days and not used: the buyer can withdraw. */
+export const canWithdraw = (v: Voucher, todayIso: string) => v.pay === 'online' && v.paid && (v.status === 'active' || v.status === 'pre_scheduled') && daysLeft(v.bought, todayIso) >= -14
 export const expiresSoon = (v: Voucher, todayIso: string) => isUsable(v) && daysLeft(v.validUntil, todayIso) <= SOON_DAYS && daysLeft(v.validUntil, todayIso) >= 0
 /** Adds months to an ISO date (a day that does not exist in the target month moves to its last day). */
 export function addMonths(iso: string, months: number): string {
@@ -142,6 +179,7 @@ export interface Ticket {
   day: string; windowLabel: string; bookingId?: string
   price: number; pay: PayMethod; paid: boolean
   proof?: PayProof
+  received?: number
   paidOn?: string; payLineId?: string
   status: TicketStatus
   /** Cancelled and the money is back with the buyer. */
@@ -150,6 +188,15 @@ export interface Ticket {
   cancelReason?: string; statusBeforeCancel?: TicketStatus
   log: LogEntry[]
 }
+
+/** A Sprungkarte of a member: jumps paid in advance, used up one by one when the day is settled. */
+export interface JumpCard { code: string; typeId: string; memberId: string; /** ISO */ bought: string; price: number; jumps: number; used: number }
+export const seedJumpCards: JumpCard[] = [
+  { code: 'SK-1002', typeId: 'p5', memberId: 'm1', bought: '2026-09-19', price: 260, jumps: 10, used: 7 },
+  { code: 'SK-1001', typeId: 'p5', memberId: 'm7', bought: '2026-06-06', price: 260, jumps: 10, used: 10 },
+]
+/** The card a member uses next: the oldest with jumps left. */
+export const cardOf = (cards: JumpCard[], memberId: string) => cards.filter((c) => c.memberId === memberId && c.used < c.jumps).sort((a, b) => a.bought.localeCompare(b.bought))[0]
 
 const ev = (id: string, at: string, text: string, by = 'System'): LogEntry => ({ id, at, by, kind: 'event', text })
 const cm = (id: string, at: string, text: string, by: string): LogEntry => ({ id, at, by, kind: 'comment', text })
@@ -165,21 +212,21 @@ const bought = (iso: string, price: number, pay: PayMethod) => ev(`b-${iso}`, `$
 const withPaidOn = <T extends { paid: boolean; bought: string; paidOn?: string }>(x: T): T => (x.paid && !x.paidOn ? { ...x, paidOn: x.bought } : x)
 
 const rawVouchers: Voucher[] = [
-  { code: 'GS-1038', typeId: 'p3', buyer: person('Familie Lehner', '+43 664 5550138'), bought: '2025-11-16', validUntil: '2026-11-16', price: 220, pay: 'online', paid: true, status: 'active', message: 'Alles Gute zum 18.!', log: [bought('2025-11-16', 220, 'online'), ev('l2', '2026-11-02 08:00', 'Erinnerung „läuft bald ab“ gesendet')] },
-  { code: 'GS-1042', typeId: 'p3', buyer: person('Anna Köhler'), bought: '2026-03-02', validUntil: '2027-03-02', price: 220, pay: 'online', paid: true, status: 'reserved', bookingId: 'bk1', log: [bought('2026-03-02', 220, 'online'), ev('l2', '2026-10-20 14:03', 'Termin 07.11.2026 (10:00–12:00) gebucht für Markus Köhler', 'Eva Steiner')] },
-  { code: 'GS-1043', typeId: 'p3', buyer: person('Julia Reiter'), bought: '2026-10-28', validUntil: '2027-10-28', price: 220, pay: 'online', paid: true, status: 'active', message: 'Für den ersten Flug deines Lebens.', log: [bought('2026-10-28', 220, 'online'), ev('l2', '2026-10-28 10:13', 'Gutschein-PDF per Mail gesendet')] },
-  { code: 'GS-1044', typeId: 'p4', buyer: person('Sandra Auer', '+43 650 5550144'), bought: '2026-09-12', validUntil: '2027-09-12', price: 290, pay: 'online', paid: true, status: 'reserved', bookingId: 'bk7', log: [bought('2026-09-12', 290, 'online'), ev('l2', '2026-10-30 09:41', 'Termin 22.11.2026 (10:00–13:00) gebucht für Sandra Auer', 'Online')] },
-  { code: 'GS-1051', typeId: 'p3', buyer: person('Petra Gruber'), bought: '2026-06-19', validUntil: '2027-06-19', price: 220, pay: 'cash', paid: true, status: 'reserved', bookingId: 'bk6', log: [bought('2026-06-19', 220, 'cash'), ev('l2', '2026-10-25 16:20', 'Termin 14.11.2026 (10:00–12:00) gebucht für Petra Gruber', 'Eva Steiner')] },
-  { code: 'GS-1045', typeId: 'p3', buyer: person('Thomas Winkler', '+43 676 5550145'), bought: '2026-11-03', validUntil: '2027-11-03', price: 220, pay: 'bank', paid: false, status: 'unpaid', log: [ev('b', '2026-11-03 11:30', 'Erfasst, Zahlung per Überweisung offen', 'Eva Steiner'), cm('c0', '2026-11-03 11:31', 'Überweisung zugesagt bis 10.11.', 'Eva Steiner'), cm('c1', '2026-11-05 09:12', 'Kunde ruft nächste Woche an, falls das Geld nicht angekommen ist.', 'Eva Steiner')] },
-  { code: 'GS-1049', typeId: 'p3', buyer: person('Maria Kofler'), bought: '2026-11-05', validUntil: '2027-11-05', price: 220, pay: 'bank', paid: false, status: 'unpaid', log: [ev('b', '2026-11-05 14:02', 'Erfasst, Zahlung per Überweisung offen', 'Eva Steiner')] },
-  { code: 'GS-1046', typeId: 'p3', buyer: person('Maria Egger'), bought: '2026-08-01', validUntil: '2027-08-01', price: 220, pay: 'online', paid: true, status: 'pre_scheduled', wishDay: '2026-12-05', log: [bought('2026-08-01', 220, 'online'), ev('l2', '2026-10-15 17:44', 'Wunschtermin 05.12.2026 vorgemerkt, belegt keinen Platz', 'Eva Steiner')] },
-  { code: 'GS-1047', typeId: 'p3', buyer: person('Lukas Berger'), bought: '2026-04-11', validUntil: '2026-11-14', price: 220, pay: 'online', paid: true, status: 'active', log: [bought('2026-04-11', 220, 'online')] },
-  { code: 'GS-1048', typeId: 'p3', buyer: person('Helga Fuchs'), bought: '2026-05-20', validUntil: '2027-05-20', price: 220, pay: 'online', paid: true, status: 'active', log: [bought('2026-05-20', 220, 'online')] },
-  { code: 'GS-1030', typeId: 'p3', buyer: person('Christian Moser'), bought: '2026-02-14', validUntil: '2027-02-14', price: 220, pay: 'online', paid: true, status: 'redeemed', log: [bought('2026-02-14', 220, 'online'), ev('l2', '2026-10-31 13:05', 'Geflogen am 31.10.2026, Ertrag verbucht')] },
-  { code: 'GS-1031', typeId: 'p3', buyer: person('Katharina Pichler'), bought: '2026-03-30', validUntil: '2027-03-30', price: 220, pay: 'online', paid: true, status: 'redeemed_noshow', log: [bought('2026-03-30', 220, 'online'), ev('l2', '2026-10-24 17:10', 'Nicht erschienen am 24.10.2026, Gutschein verfällt', 'Manifest')] },
-  { code: 'GS-1020', typeId: 'p3', buyer: person('Stefan Haas'), bought: '2025-09-05', validUntil: '2026-09-05', price: 200, pay: 'online', paid: true, status: 'expired', log: [bought('2025-09-05', 200, 'online'), ev('l2', '2026-09-06 00:05', 'Abgelaufen')] },
-  { code: 'GS-1033', typeId: 'p3', buyer: person('Doris Leitner'), bought: '2026-07-07', validUntil: '2027-07-07', price: 220, pay: 'cash', paid: true, status: 'cancelled', statusBeforeCancel: 'active', cancelReason: 'Käuferin hat den Gutschein zurückgegeben', log: [bought('2026-07-07', 220, 'cash'), ev('l2', '2026-09-18 15:22', 'Storniert: Käuferin hat den Gutschein zurückgegeben', 'Eva Steiner')] },
-  { code: 'GS-1010', typeId: 'p3', buyer: person('Gerhard Wallner'), bought: '2025-04-02', validUntil: '2026-04-02', price: 200, pay: 'legacy', paid: true, legacy: true, status: 'expired', log: [ev('b', '2026-01-05 10:00', 'Aus Altsystem übernommen, Code GS-1010', 'Eva Steiner')] },
+  { code: 'GS-1038', typeId: 'p3', buyer: person('Familie Lehner', '+43 664 5550138'), bought: '2023-11-16', validUntil: '2026-11-16', price: 190, pay: 'online', paid: true, status: 'active', message: 'Alles Gute zum 18.!', log: [bought('2023-11-16', 190, 'online'), ev('l2', '2026-11-02 08:00', 'Erinnerung „läuft bald ab“ gesendet')] },
+  { code: 'GS-1042', typeId: 'p3', buyer: person('Anna Köhler'), bought: '2026-03-02', validUntil: '2029-03-02', price: 220, pay: 'online', paid: true, status: 'reserved', bookingId: 'bk1', log: [bought('2026-03-02', 220, 'online'), ev('l2', '2026-10-20 14:03', 'Termin 07.11.2026 (10:00–12:00) gebucht für Markus Köhler', 'Eva Steiner')] },
+  { code: 'GS-1043', typeId: 'p3', buyer: person('Julia Reiter'), bought: '2026-10-28', validUntil: '2029-10-28', price: 220, pay: 'online', paid: true, status: 'active', message: 'Für den ersten Flug deines Lebens.', log: [bought('2026-10-28', 220, 'online'), ev('l2', '2026-10-28 10:13', 'Gutschein-PDF per Mail gesendet')] },
+  { code: 'GS-1044', typeId: 'p4', buyer: person('Sandra Auer', '+43 650 5550144'), bought: '2026-09-12', validUntil: '2029-09-12', price: 290, pay: 'online', paid: true, status: 'reserved', bookingId: 'bk7', log: [bought('2026-09-12', 290, 'online'), ev('l2', '2026-10-30 09:41', 'Termin 22.11.2026 (10:00–13:00) gebucht für Sandra Auer', 'Online')] },
+  { code: 'GS-1051', typeId: 'p3', buyer: person('Petra Gruber'), bought: '2026-06-19', validUntil: '2029-06-19', price: 220, pay: 'cash', paid: true, status: 'reserved', bookingId: 'bk6', log: [bought('2026-06-19', 220, 'cash'), ev('l2', '2026-10-25 16:20', 'Termin 14.11.2026 (10:00–12:00) gebucht für Petra Gruber', 'Eva Steiner')] },
+  { code: 'GS-1045', typeId: 'p3', buyer: person('Thomas Winkler', '+43 676 5550145'), bought: '2026-11-03', validUntil: '2029-11-03', price: 220, pay: 'bank', paid: false, status: 'unpaid', log: [ev('b', '2026-11-03 11:30', 'Erfasst, Zahlung per Überweisung offen', 'Eva Steiner'), cm('c0', '2026-11-03 11:31', 'Überweisung zugesagt bis 10.11.', 'Eva Steiner'), cm('c1', '2026-11-05 09:12', 'Kunde ruft nächste Woche an, falls das Geld nicht angekommen ist.', 'Eva Steiner')] },
+  { code: 'GS-1049', typeId: 'p3', buyer: person('Maria Kofler'), bought: '2026-11-05', validUntil: '2029-11-05', price: 220, pay: 'bank', paid: false, status: 'unpaid', log: [ev('b', '2026-11-05 14:02', 'Erfasst, Zahlung per Überweisung offen', 'Eva Steiner')] },
+  { code: 'GS-1046', typeId: 'p3', buyer: person('Maria Egger'), bought: '2026-08-01', validUntil: '2029-08-01', price: 220, pay: 'online', paid: true, status: 'pre_scheduled', wishDay: '2026-12-05', log: [bought('2026-08-01', 220, 'online'), ev('l2', '2026-10-15 17:44', 'Wunschtermin 05.12.2026 vorgemerkt, belegt keinen Platz', 'Eva Steiner')] },
+  { code: 'GS-1047', typeId: 'p3', buyer: person('Lukas Berger'), bought: '2023-11-14', validUntil: '2026-11-14', price: 190, pay: 'online', paid: true, status: 'active', log: [bought('2023-11-14', 190, 'online')] },
+  { code: 'GS-1048', typeId: 'p3', buyer: person('Helga Fuchs'), bought: '2026-05-20', validUntil: '2029-05-20', price: 220, pay: 'online', paid: true, status: 'active', log: [bought('2026-05-20', 220, 'online')] },
+  { code: 'GS-1030', typeId: 'p3', buyer: person('Christian Moser'), bought: '2026-02-14', validUntil: '2029-02-14', price: 220, pay: 'online', paid: true, status: 'redeemed', log: [bought('2026-02-14', 220, 'online'), ev('l2', '2026-10-31 13:05', 'Geflogen am 31.10.2026, Ertrag verbucht')] },
+  { code: 'GS-1031', typeId: 'p3', buyer: person('Katharina Pichler'), bought: '2026-03-30', validUntil: '2029-03-30', price: 220, pay: 'online', paid: true, status: 'redeemed_noshow', log: [bought('2026-03-30', 220, 'online'), ev('l2', '2026-10-24 17:10', 'Nicht erschienen am 24.10.2026, Gutschein verfällt', 'Manifest')] },
+  { code: 'GS-1020', typeId: 'p3', buyer: person('Stefan Haas'), bought: '2023-09-05', validUntil: '2026-09-05', price: 180, pay: 'online', paid: true, status: 'active', request: { at: '2026-11-04', text: 'Ich war lange krank und möchte im Frühjahr springen. Geht das noch?' }, log: [bought('2023-09-05', 180, 'online'), ev('l2', '2026-08-06 08:00', 'Erinnerung „läuft bald ab“ gesendet'), ev('l3', '2026-11-04 19:22', 'Anfrage des Gasts: Ich war lange krank und möchte im Frühjahr springen. Geht das noch?', 'Shop')] },
+  { code: 'GS-1033', typeId: 'p3', buyer: person('Doris Leitner'), bought: '2026-07-07', validUntil: '2029-07-07', price: 220, pay: 'cash', paid: true, status: 'cancelled', refunded: true, statusBeforeCancel: 'active', cancelReason: 'Käuferin hat den Gutschein zurückgegeben', log: [bought('2026-07-07', 220, 'cash'), ev('l2', '2026-09-18 15:22', 'Storniert: Käuferin hat den Gutschein zurückgegeben', 'Eva Steiner')] },
+  { code: 'GS-1010', typeId: 'p3', buyer: person('Gerhard Wallner'), bought: '2022-04-02', validUntil: '2025-04-02', price: 170, pay: 'legacy', paid: true, legacy: true, status: 'active', log: [ev('b', '2026-01-05 10:00', 'Übernommen, Code GS-1010', 'Eva Steiner')] },
 ]
 export const seedVouchers = rawVouchers.map(withPaidOn)
 
@@ -196,30 +243,3 @@ const rawTickets: Ticket[] = [
   { code: 'TB-1075', typeId: 'p1', buyer: person('Paul Gruber'), guest: 'Paul Gruber', weight: 82, bought: '2026-09-02', day: '2026-10-10', windowLabel: '12:00–14:00', price: 220, pay: 'online', paid: true, status: 'cancelled', statusBeforeCancel: 'booked', cancelReason: 'Gast krank, Erstattung offen', source: 'Webshop', log: [bought('2026-09-02', 220, 'online'), ev('l2', '2026-10-09 18:02', 'Storniert: Gast krank, Erstattung offen', 'Eva Steiner')] },
 ]
 export const seedTickets = rawTickets.map(withPaidOn)
-
-// ---------- [Entwurf] Reactivating expired and forfeited vouchers, set per club ----------
-export type FeeKind = 'eur' | 'pct'
-export interface ReviveRule { on: boolean; feeKind: FeeKind; fee: number }
-export interface ReviveSettings {
-  /** Expired vouchers: allowed up to `months` months after the day they ran out. */
-  expired: ReviveRule & { months: number }
-  /** Forfeited by a no-show: no time limit. */
-  noshow: ReviveRule
-  /** New validity from the day of the reactivation. */
-  validityMonths: number
-}
-export const DEFAULT_REVIVE: ReviveSettings = { expired: { on: true, months: 12, feeKind: 'eur', fee: 30 }, noshow: { on: true, feeKind: 'eur', fee: 30 }, validityMonths: 6 }
-export const feeText = (r: ReviveRule) => (r.feeKind === 'eur' ? `${r.fee} €` : `${r.fee} % des Werts`)
-export const feeOf = (r: ReviveRule, price: number) => (r.feeKind === 'eur' ? r.fee : Math.round(price * r.fee) / 100)
-
-export interface ReviveCheck { kind: 'expired' | 'noshow'; allowed: boolean; /** Why not, short. */ reason?: string; fee: number; until: string }
-/** Can this voucher be reactivated under the club's settings? `null` when it is neither expired nor forfeited. */
-export function reviveCheck(v: Pick<Voucher, 'status' | 'validUntil' | 'price'>, s: ReviveSettings, todayIso: string): ReviveCheck | null {
-  if (v.status !== 'expired' && v.status !== 'redeemed_noshow') return null
-  const kind = v.status === 'expired' ? 'expired' : 'noshow'
-  const rule = kind === 'expired' ? s.expired : s.noshow
-  const base = { kind, fee: feeOf(rule, v.price), until: addMonths(todayIso, s.validityMonths) } as const
-  if (!rule.on) return { ...base, allowed: false, reason: kind === 'expired' ? 'Reaktivierung abgelaufener Gutscheine ist ausgeschaltet' : 'Reaktivierung verfallener Gutscheine ist ausgeschaltet' }
-  if (kind === 'expired' && addMonths(v.validUntil, s.expired.months) < todayIso) return { ...base, allowed: false, reason: `Mehr als ${s.expired.months} Monate abgelaufen` }
-  return { ...base, allowed: true }
-}

@@ -110,12 +110,13 @@ export function ExpenseSubmitCard() {
   )
 }
 
-const TONE = { offen: 'warn', gutgeschrieben: 'ok', abgelehnt: 'bad' } as const
-const LABEL = { offen: 'Zur Prüfung', gutgeschrieben: 'Gutgeschrieben', abgelehnt: 'Abgelehnt' } as const
+const TONE = { offen: 'warn', rueckfrage: 'warn', storniert: 'neutral', gutgeschrieben: 'ok', abgelehnt: 'bad' } as const
+const LABEL = { offen: 'Zur Prüfung', rueckfrage: 'Rückfrage', storniert: 'Storniert', gutgeschrieben: 'Gutgeschrieben', abgelehnt: 'Abgelehnt' } as const
 
 /** The own expenses with where they stand. */
 export function MyExpenses() {
   const { ledger, persona } = useApp()
+  const [answers, setAnswers] = useState<Record<string, string>>({})
   const mine = ledger.expenses.filter((x) => x.memberId === persona.memberId)
   if (mine.length === 0) return null
   return (
@@ -131,7 +132,13 @@ export function MyExpenses() {
               {x.own && <button onClick={() => openReceiptFile(x.own!.doc.file)} className="text-xs text-brand hover:underline">Eigenbeleg {x.own.doc.no}</button>}
               <span className="font-medium tabular-nums">{r ? eur(r.amount) : x.own ? eur(x.own.doc.amount) : ''}</span>
               <Badge tone={TONE[x.status]}>{LABEL[x.status]}</Badge>
-              {x.status === 'abgelehnt' && x.rejectReason && <div className={clsx('basis-full text-xs text-bad')}>Grund: {x.rejectReason}</div>}
+              {x.status === 'rueckfrage' && (
+                <div className="basis-full space-y-2 rounded-lg bg-warn-soft p-3">
+                  <div>{x.question}</div>
+                  <div className="flex gap-2"><input aria-label="Antwort" value={answers[x.id] ?? ''} onChange={(e) => setAnswers({ ...answers, [x.id]: e.target.value })} className={clsx(field, 'min-w-0 flex-1')} /><Button variant="primary" disabled={!answers[x.id]?.trim()} onClick={() => ledger.answerExpense(x.id, answers[x.id].trim())}>Antworten</Button></div>
+                </div>
+              )}
+              {(x.status === 'abgelehnt' || x.status === 'storniert') && x.rejectReason && <div className={clsx('basis-full text-xs text-bad')}>Grund: {x.rejectReason}</div>}
             </div>
           )
         })}

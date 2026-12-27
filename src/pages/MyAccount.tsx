@@ -12,7 +12,7 @@ import { dmy } from './manifest/data'
 import MinusNotice from './manifest/MinusNotice'
 
 const dm = (iso: string) => dmy(iso).slice(0, 6)
-const SOURCE = { flug: 'Bordbuch', sprungtag: 'Sprungtag', bank: 'Überweisung', kassa: 'Bar', auslage: 'Auslage', beitrag: 'Beitrag' } as const
+const SOURCE = { flug: 'Bordbuch', sprungtag: 'Sprungtag', bank: 'Überweisung', kassa: 'Bar', karte: 'Karte', sprungkarte: 'Sprungkarte', auslage: 'Auslage', beitrag: 'Beitrag' } as const
 const MONTHS = ['Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
 
 /** Strictly the own account. Looking at other accounts needs the permission of the treasurer (Mitglieder or Finanzen). */

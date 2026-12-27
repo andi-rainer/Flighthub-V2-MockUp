@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { type BankLine, type Split, type Target } from '../../data'
-import { type Ledger } from './ledger'
+import { payoutOrderOf, type Ledger } from './ledger'
 
 /**
  * [Entwurf] An assignment rule of the club: "bank text (or IBAN) contains X" → a target. A rule only SUGGESTS; the person still confirms.
@@ -46,6 +46,8 @@ export function suggestionOf(l: BankLine, ledger: Ledger, all: Rule[]): (NonNull
   const r = ruleOf(l, all)
   if (l.suggestion) return { ...l.suggestion, rule: r && JSON.stringify(ruleTarget(r, ledger)) === JSON.stringify(l.suggestion.target) ? r : undefined }
   if (!r) {
+    const order = payoutOrderOf(l, l.amount, ledger.payoutOrders, ledger.accounts)
+    if (order) return { target: { kind: 'konto', memberId: order.memberId }, confidence: 0.95, why: `Zahlungsauftrag vom ${order.at.slice(8)}.${order.at.slice(5, 7)}.` }
     // The counter booking of a transfer that another account already suggests (cash deposit in the Kassa ↔ ATM withdrawal on the bank).
     const day = (iso: string) => Date.parse(`${iso}T12:00:00Z`) / 86_400_000
     const other = ledger.lines.find((x) => {

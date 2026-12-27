@@ -2,8 +2,8 @@ import clsx from 'clsx'
 import { AlertTriangle } from 'lucide-react'
 import { useState } from 'react'
 import { members } from '../../data'
-import { FUNCTION_GROUPS, isCurrent, type FunctionDef, type FunctionGroup } from '../../permissions'
-import { TODAY_ISO, useApp } from '../../state'
+import { FUNCTION_GROUPS, type FunctionDef, type FunctionGroup } from '../../permissions'
+import { useApp } from '../../state'
 import { useSession } from '../../session/session'
 import { Banner, Button, Drawer } from '../../ui'
 
@@ -27,7 +27,7 @@ export default function FunctionDialog({ mode, onClose, onCreated }: { mode: Fun
   const valid = clean.length >= 2 && !taken
 
   const holders = current ? members.filter((m) => (assignments[m.id] ?? []).some((a) => a.fn === current.code)) : []
-  const someoneKeepsManage = !current || members.some((m) => (assignments[m.id] ?? []).some((a) => a.fn !== current.code && isCurrent(a, TODAY_ISO) && (grants[a.fn] ?? []).includes('permissions.manage')))
+  const someoneKeepsManage = !current || members.some((m) => (assignments[m.id] ?? []).some((a) => a.fn !== current.code && (grants[a.fn] ?? []).includes('permissions.manage')))
 
   const title = mode.kind === 'new' ? 'Neue Funktion' : mode.kind === 'edit' ? `Funktion bearbeiten: ${current?.name}` : `Funktion löschen: ${current?.name}`
   const save = () => {

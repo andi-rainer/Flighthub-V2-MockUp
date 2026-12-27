@@ -2,13 +2,14 @@ import clsx from 'clsx'
 import { Lock, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { members } from '../../data'
-import { CATEGORY_LABELS, NEW_IN_V2, PERMISSION_CATALOG, isCurrent, isPermission, labelOf, missingRequirements, permissionRequirements, permissionsNeeding, withRequirements, type Permission } from '../../permissions'
-import { TODAY_ISO, useApp } from '../../state'
-import { Badge, Banner, Button, Card, Drawer, RowMenu, type RowAction } from '../../ui'
+import { CATEGORY_LABELS, PERMISSION_CATALOG, isPermission, labelOf, missingRequirements, permissionArea, permissionRequirements, permissionsNeeding, withRequirements, type Permission } from '../../permissions'
+import { useApp } from '../../state'
+import { Badge, Button, Card, Drawer, RowMenu, type RowAction } from '../../ui'
+import { areaOn } from '../../modules'
 import FunctionDialog, { type FunctionMode } from './FunctionDialog'
 
 /**
- * Functions and their permissions. Logic as in V1: functions are the only grant, the grants are editable data,
+ * Functions and their permissions: functions are the only grant, the grants are editable data,
  * permissions that need another one bring it along and stay while needed, and the last holder of
  * `permissions.manage` can never be removed (lockout guard).
  */
@@ -16,16 +17,14 @@ export default function Functions() {
   const { grants, assignments, can, functions } = useApp()
   const [editing, setEditing] = useState<string | null>(null)
   const [dialog, setDialog] = useState<FunctionMode | null>(null)
-  const holders = (fn: string) => members.filter((m) => (assignments[m.id] ?? []).some((a) => a.fn === fn && isCurrent(a, TODAY_ISO)))
+  const holders = (fn: string) => members.filter((m) => (assignments[m.id] ?? []).some((a) => a.fn === fn))
   const rowActions = (code: string): RowAction[] => [
     ...(can('functions.edit') ? [{ label: 'Name und Gruppe ändern', onSelect: () => setDialog({ kind: 'edit', code }) }] : []),
     ...(can('functions.delete.custom') ? [{ label: 'Löschen', danger: true, onSelect: () => setDialog({ kind: 'delete', code }) }] : []),
   ]
-  const publicCount = PERMISSION_CATALOG.filter((p) => p.grantedToAll).length
 
   return (
     <div className="space-y-4">
-      <Banner>Funktionen sind die einzige Quelle für Rechte. Jede Person bekommt, was ihre aktuell gültigen Funktionen erlauben, dazu {publicCount} Rechte, die alle haben (zum Beispiel Flugzeuge, Bordbuch und Manifest ansehen).</Banner>
       {can('functions.create') && <div className="flex justify-end"><Button variant="primary" onClick={() => setDialog({ kind: 'new' })}><Plus size={16} /> Neue Funktion</Button></div>}
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
@@ -50,7 +49,7 @@ export default function Functions() {
 }
 
 function Editor({ fn, onClose }: { fn: string; onClose: () => void }) {
-  const { grants, setGrants, assignments, can, fnName } = useApp()
+  const { grants, setGrants, assignments, can, fnName, modules } = useApp()
   const readOnly = !can('permissions.manage')
   const [selected, setSelected] = useState<string[]>(grants[fn] ?? [])
   const [q, setQ] = useState('')
@@ -66,12 +65,13 @@ function Editor({ fn, onClose }: { fn: string; onClose: () => void }) {
     if (missingRequirements(selected).length > 0) return setError('Es fehlen benötigte Rechte.')
     // 2. lockout guard: somebody currently valid must still hold permissions.manage afterwards
     const next = { ...grants, [fn]: selected }
-    const someone = members.some((m) => (assignments[m.id] ?? []).some((a) => isCurrent(a, TODAY_ISO) && (next[a.fn] ?? []).includes('permissions.manage')))
+    const someone = members.some((m) => (assignments[m.id] ?? []).some((a) => (next[a.fn] ?? []).includes('permissions.manage')))
     if (!someone) return setError('Die letzte Person mit „Berechtigungen verwalten“ darf nicht entfernt werden.')
     setGrants(next); onClose()
   }
 
-  const categories = [...new Set(PERMISSION_CATALOG.map((p) => p.category))]
+  const shown = PERMISSION_CATALOG.filter((p) => areaOn(modules, permissionArea(p.code)))
+  const categories = [...new Set(shown.map((p) => p.category))]
   const matches = (code: string) => labelOf(code).toLowerCase().includes(q.toLowerCase())
 
   return (
@@ -84,7 +84,7 @@ function Editor({ fn, onClose }: { fn: string; onClose: () => void }) {
       {!readOnly && <div className="mb-3 flex gap-3 text-sm"><button className="text-brand" onClick={() => setSelected(withRequirements(PERMISSION_CATALOG.filter((p) => !p.grantedToAll).map((p) => p.code)))}>Alle auswählen</button><button className="text-brand" onClick={() => setSelected([])}>Alle abwählen</button></div>}
       <div className="space-y-3">
         {categories.map((cat) => {
-          const items = PERMISSION_CATALOG.filter((p) => p.category === cat && matches(p.code))
+          const items = shown.filter((p) => p.category === cat && matches(p.code))
           if (items.length === 0) return null
           return (
             <details key={cat} open={q.length > 0 || cat === 'manifest'} className="rounded-xl border border-line">
@@ -99,7 +99,7 @@ function Editor({ fn, onClose }: { fn: string; onClose: () => void }) {
                       <input type="checkbox" className="mt-1 h-4 w-4" checked={p.grantedToAll || sel.has(p.code)} disabled={locked} onChange={(e) => toggle(p.code as Permission, e.target.checked)} />
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-1.5">{labelOf(p.code)}
-                          {p.grantedToAll && <Badge>Alle</Badge>}{p.sensitive && <Badge tone="warn"><Lock size={10} className="mr-1" />Sensibel</Badge>}{NEW_IN_V2.has(p.code) && <Badge tone="info">neu in V2</Badge>}</span>
+                          {p.grantedToAll && <Badge>Alle</Badge>}{p.sensitive && <Badge tone="warn"><Lock size={10} className="mr-1" />Sensibel</Badge>}</span>
                         <span className="block font-mono text-[11px] text-muted">{p.code}</span>
                         {needs.length > 0 && sel.has(p.code) && <span className="block text-xs text-muted">Benötigt: {needs.map(labelOf).join(', ')}</span>}
                         {neededFor.length > 0 && <span className="block text-xs text-muted">Wird benötigt für: {neededFor.map(labelOf).join(', ')}</span>}

@@ -15,7 +15,7 @@ const inp = 'h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-sm 
  */
 export default function ClubPanel() {
   const nav = useNavigate()
-  const { club, setClub, forms, setForms } = useApp()
+  const { club, setClub, forms, setForms, country } = useApp()
   const { guarded } = useSession()
   const [d, setD] = useState<ClubData>(club)
   const [note, setNote] = useState<string | null>(null)
@@ -41,7 +41,7 @@ export default function ClubPanel() {
       <Section title="Logo"><div className="px-5 py-3"><LogoPicker name={d.name} logo={d.logo} onChange={(logo) => set({ logo })} /></div></Section>
       <Section title="Verein">{field('name', 'Vereinsname')}{field('street', 'Straße und Nummer')}{field('city', 'PLZ und Ort')}</Section>
       <Section title="Kontakt">{field('email', 'E-Mail')}{field('phone', 'Telefon')}{field('web', 'Website')}</Section>
-      <Section title="Rechtliches und Bank">{field('zvr', 'ZVR-Zahl')}{field('iban', 'IBAN')}{field('court', 'Gerichtsstand (Ort)')}</Section>
+      <Section title="Rechtliches und Bank">{field('zvr', country.registerLabel)}{field('iban', 'IBAN')}{field('court', 'Gerichtsstand (Ort)')}</Section>
       <div className="flex items-center gap-3"><Button variant="primary" disabled={!changed} onClick={save}>Speichern</Button>{changed && <button onClick={() => { setD(club); setNote(null) }} className="text-sm text-muted hover:text-ink">Verwerfen</button>}</div>
 
       <Drawer open={asking} title="Formulare aktualisieren" onClose={() => { setAsking(false); setNote('Vereinsdaten gespeichert. Die Formulare zeigen noch die alten Angaben.') }}

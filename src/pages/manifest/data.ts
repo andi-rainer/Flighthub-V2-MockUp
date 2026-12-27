@@ -9,7 +9,9 @@ export type DayStatus = 'geplant' | 'aktiv' | 'abgeschlossen' | 'abgesagt'
  * A tandem window: the club offers `capacity` tandems between `from` and `to`. The shop shows exactly these windows, a booking
  * takes one place in a window. A day WITHOUT windows has no tandem booking in the shop (pure sport jumper days).
  */
-export interface TandemWindow { id: string; from: string; to: string; capacity: number; /** Bookable in the shop. */ open: boolean }
+export type TandemMode = 'fenster' | 'uhrzeit' | 'tag'
+export const TANDEM_MODE: Record<TandemMode, string> = { fenster: 'Zeitfenster', uhrzeit: 'Feste Uhrzeit', tag: 'Tageskontingent' }
+export interface TandemWindow { id: string; from: string; to: string; capacity: number; /** Bookable in the shop. */ open: boolean; /** How the place was sold; none: a time window. */ mode?: TandemMode }
 
 export interface ManifestDay {
   id: string; date: string // ISO yyyy-mm-dd
@@ -17,6 +19,7 @@ export interface ManifestDay {
   from: string; to: string // operating hours, HH:MM
   status: DayStatus
   windows: TandemWindow[]
+  /** Flights taken off the day with people on them. */ struck?: { no: number; time: string; people: number; reason: string; by: string; at: string }[]
   note?: string
   /** Who covers which duty of the day, role id -> shifts. Several people can share a duty or take over from each other. */
   duties: Record<string, DutyShift[]>
@@ -35,9 +38,11 @@ export interface DutyRole { id: string; name: string; required: boolean; /** At 
 export interface DutyShift { memberId: string; from: number; to: number }
 
 /** Settings of the manifest, per club: prices, the usual gap between flights, the usual operating hours and the duties of a day. */
+/** An agreed jump price of one member (Preisprofil). */
+export interface MemberPrice { memberId: string; price: number; reason: string }
 /** An earlier price of a sport jump with the days it applied (ISO). `until` is the day the next price started. */
 export interface PriceVersion { price: number; since: string; until: string }
-export interface ManifestSettings { sportPrice: number; /** First day of the current price (ISO). */ sportPriceSince: string; /** Earlier prices, newest first. Archived, never edited. */ sportPriceHistory: PriceVersion[]; loadGap: number; /** Usual flight time of a jump flight in minutes (cycle time), the default of the AFP. */ cycleMin: number; from: string; to: string; roles: DutyRole[]; /** [Entwurf] Zusatzkosten a member can be charged at the manifest, with default prices. */ extras?: ExtraCost[] }
+export interface ManifestSettings { sportPrice: number; /** Preisprofile. */ memberPrices?: MemberPrice[]; /** How tandem places are sold, unless the day says otherwise. */ tandemMode: TandemMode; /** Body weight of tandem guests in kg. */ guestWarnKg: number; guestMaxKg: number; /** First day of the current price (ISO). */ sportPriceSince: string; /** Earlier prices, newest first. Archived, never edited. */ sportPriceHistory: PriceVersion[]; loadGap: number; /** Usual flight time of a jump flight in minutes (cycle time), the default of the AFP. */ cycleMin: number; from: string; to: string; roles: DutyRole[]; /** [Entwurf] Zusatzkosten a member can be charged at the manifest, with default prices. */ extras?: ExtraCost[] }
 /**
  * [Entwurf] One item of the Zusatzkosten list (Leihgebühr Rig, Packen ...), defined per club in Manifest > Einstellungen. The list order is the
  * order at the manifest. Prices change over time: each price holds from its day on, earlier settlements keep the price they were booked with.
@@ -58,6 +63,7 @@ export const withExtraPrice = (x: ExtraCost, price: number, since: string): Extr
   ({ ...x, prices: [...x.prices.filter((p) => p.since < since), { price, since }] })
 
 export const DEFAULT_SETTINGS: ManifestSettings = {
+  tandemMode: 'fenster', guestWarnKg: 90, guestMaxKg: 100, memberPrices: [{ memberId: 'm7', price: 32, reason: 'Vereinbarung als Packer' }],
   sportPrice: 40, sportPriceSince: '2026-01-01', sportPriceHistory: [{ price: 35, since: '2025-01-01', until: '2026-01-01' }], loadGap: 45, cycleMin: 30, from: '09:00', to: '17:00',
   roles: [
     { id: 'r-coord', name: 'Manifest-Koordinator', required: true, min: 1, functions: ['manifest_coordinator'] },
@@ -120,7 +126,11 @@ export const dutyCounts = (days: ManifestDay[]) => {
 
 export type BookingSource = 'Webshop' | 'Telefon' | 'Vor Ort'
 /** The signed carriage agreement of a tandem guest, created at the tandem check-in. */
-export interface Checkin { at: string; lang: Lang; pdf: string; answers: Record<string, string> }
+export interface Checkin {
+  at: string; lang: Lang; pdf: string; answers: Record<string, string>
+  /** Checksum of the document the guest read before signing. */ checksum?: string
+  device?: string; mailedTo?: string; /** Membership given with the signature. */ membership?: string; /** The Sprungtag the contract holds for. */ validFor?: string
+}
 /** One tandem guest. `loadId` is not stored: where the guest sits is read from the loads (single source of truth). */
 export interface TandemBooking {
   id: string; dayId: string; windowId?: string
@@ -131,7 +141,14 @@ export interface TandemBooking {
   /** The tandem master who flies the guest. Set before or on the flight, read from here everywhere (single source of truth). */
   masterId?: string
   checkin?: Checkin
+  /** Earlier contracts, replaced by a newer one or signed for a day the guest did not fly. */ contracts?: Checkin[]
+  /** Tageskontingent: the flight time the guest was told. */ timeTold?: string
 }
+/** The contract holds for one day only: it is put aside, never deleted. */
+export const withoutCheckin = (b: TandemBooking): Pick<TandemBooking, 'checkin' | 'contracts'> => ({ checkin: undefined, contracts: b.checkin ? [...(b.contracts ?? []), b.checkin] : b.contracts })
+/** Body weight of a tandem guest against the limits of the club. */
+export const guestKg = (s: ManifestSettings, kg?: number): { tone: 'warn' | 'bad'; label: string } | undefined =>
+  !kg ? undefined : kg > s.guestMaxKg ? { tone: 'bad', label: `über ${s.guestMaxKg} kg` } : kg > s.guestWarnKg ? { tone: 'warn', label: `über ${s.guestWarnKg} kg` } : undefined
 
 /** Where a guest is: expected (booked), planned on a flight without being here yet, waiting (checked in) or on a flight. */
 export type Stage = 'erwartet' | 'eingeplant' | 'wartend' | 'auf_flug'
@@ -168,6 +185,8 @@ export const tandemJumper = (b: TandemBooking): Jumper => ({
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
 const parse = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d) }
 /** The price of a sport jump that applied on this day: a new price never reaches days before it started. */
+export const memberPriceOn = (s: ManifestSettings, memberId: string | undefined, iso: string) =>
+  s.memberPrices?.find((p) => p.memberId === memberId)?.price ?? sportPriceOn(s, iso)
 export const sportPriceOn = (s: ManifestSettings, iso: string) =>
   iso >= s.sportPriceSince ? s.sportPrice : (s.sportPriceHistory.find((h) => iso >= h.since && iso < h.until) ?? s.sportPriceHistory[s.sportPriceHistory.length - 1])?.price ?? s.sportPrice
 /** A new price from today on; the current one moves into the archive. */
@@ -182,7 +201,7 @@ export const dayId = (iso: string) => `d-${iso}`
 
 export const minutes = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m }
 export const hm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
-export const windowLabel = (w: Pick<TandemWindow, 'from' | 'to'>) => `${w.from}–${w.to}`
+export const windowLabel = (w: Pick<TandemWindow, 'from' | 'to' | 'mode'>) => (w.mode === 'uhrzeit' ? `${w.from} Uhr` : w.mode === 'tag' ? 'Uhrzeit folgt' : `${w.from}–${w.to}`)
 
 /** A new window id. */
 export const newWindowId = () => `w-${Math.random().toString(36).slice(2, 8)}`
@@ -228,7 +247,7 @@ const bk = (id: string, dayId: string, windowId: string | undefined, first: stri
   id, dayId, windowId, first, last, weight, email: `${first.toLowerCase()}.${last.toLowerCase().replace('ö', 'oe')}@example.at`, phone: '+43 660 5550101', source: 'Webshop', paidOnline: true, price: 220, state: 'gebucht', ...extra,
 })
 export const seedBookings: TandemBooking[] = [
-  bk('bk1', D('2026-11-07'), 'w1', 'Markus', 'Köhler', 92, { masterId: 'm3', voucher: 'GS-1042', paidOnline: false, checkin: { at: '07.11.2026 09:48', lang: 'de', pdf: 'Befoerderungsvertrag-Koehler-2026-11-07.pdf', answers: {} } }),
+  bk('bk1', D('2026-11-07'), 'w1', 'Markus', 'Köhler', 92, { masterId: 'm3', voucher: 'GS-1042', paidOnline: false, checkin: { at: '07.11.2026 09:48', lang: 'de', pdf: 'Befoerderungsvertrag-Koehler-2026-11-07.pdf', device: 'Tablet Eingang', mailedTo: 'markus.koehler@example.at', membership: 'Tandem-Gast bis 14.11.2026', validFor: '07.11.2026', answers: { Vorname: 'Markus', Nachname: 'Köhler', 'Gewicht in kg': '92' } } }),
   bk('bk2', D('2026-11-07'), 'w1', 'Lena', 'Hofer', 61),
   bk('bk3', D('2026-11-07'), 'w2', 'Tobias', 'Brandner', 84, { paidOnline: false }),
   bk('bk4', D('2026-11-07'), 'w2', 'Karin', 'Aigner', 66, { source: 'Telefon', paidOnline: false }),

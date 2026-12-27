@@ -3,7 +3,7 @@ import { useState } from 'react'
 import clsx from 'clsx'
 import { members } from '../data'
 import { initialAssignments, useApp } from '../state'
-import { DEMO_PASSWORD, STEP_UP_POLICY } from '../session/policy'
+import { DEMO_PASSWORD } from '../session/policy'
 import QrChallenge from '../session/QrChallenge'
 import { useSession } from '../session/session'
 import { Banner, Button, Card, Logo } from '../ui'
@@ -12,12 +12,12 @@ const accounts = ['m5', 'm8', 'm2', 'm3', 'm1']
 type Tab = 'pw' | 'qr'
 
 /**
- * Sign in as in V1: password, or QR code with a trusted phone. "Trust this device" is off by default.
+ * Sign in: password, or QR code with a trusted phone. "Trust this device" is off by default.
  * A QR sign-in always gives an untrusted session. In the dummy you pick which demo account signs in.
  */
 export default function Login() {
   const { login, notice } = useSession()
-  const { club, fnName } = useApp()
+  const { club, fnName, security } = useApp()
   const [tab, setTab] = useState<Tab>('pw')
   const [user, setUser] = useState('m5')
   const [pw, setPw] = useState('')
@@ -31,7 +31,7 @@ export default function Login() {
     if (locked) return
     if (pw === DEMO_PASSWORD) return login(user, trusted, 'Passwort')
     const n = wrong + 1; setWrong(n); setPw('')
-    if (n >= STEP_UP_POLICY.maxWrongPasswords) { setLockedUntil(Date.now() + STEP_UP_POLICY.lockMin * 60_000); setWrong(0) }
+    if (n >= security.maxWrong) { setLockedUntil(Date.now() + security.lockMin * 60_000); setWrong(0) }
   }
   const who = (
     <label className="block text-sm font-medium">Demo-Konto
@@ -56,19 +56,19 @@ export default function Login() {
           <div><h2 className="text-2xl font-semibold tracking-tight">Anmelden</h2><p className="mt-0.5 text-sm text-muted">{club.name}</p></div>
         {notice && <Banner tone="warn">{notice}</Banner>}
         <Card className="space-y-5 p-6">
-          <div className="inline-flex rounded-lg bg-slate-100 p-1">
+          {security.qrLogin && <div className="inline-flex rounded-lg bg-slate-100 p-1">
             {([['pw', 'E-Mail und Passwort'], ['qr', 'Mit dem Handy (QR-Code)']] as [Tab, string][]).map(([id, l]) => <button key={id} onClick={() => setTab(id)} className={clsx('rounded-md px-3 py-1.5 text-sm font-medium', tab === id ? 'bg-surface shadow-sm' : 'text-muted')}>{l}</button>)}
-          </div>
+          </div>}
           {who}
-          {tab === 'pw' ? (
+          {tab === 'pw' || !security.qrLogin ? (
             <div className="space-y-4">
               <label className="block text-sm font-medium">Passwort<input type="password" value={pw} disabled={locked} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} className="mt-1 h-11 w-full rounded-lg border border-line px-3 outline-none focus:border-brand disabled:bg-slate-50" /></label>
               <label className="flex items-start gap-3 rounded-xl border border-line p-3 text-sm">
                 <input type="checkbox" checked={trusted} onChange={(e) => setTrusted(e.target.checked)} className="mt-0.5 h-5 w-5" />
                 <span><span className="font-medium">Diesem Gerät vertrauen</span><span className="block text-xs text-muted">Nur auf deinem eigenen Gerät.</span></span>
               </label>
-              {wrong > 0 && !locked && <p className="rounded-lg bg-bad-soft px-3 py-2 text-xs text-bad">E-Mail oder Passwort falsch. Noch {STEP_UP_POLICY.maxWrongPasswords - wrong} Versuche.</p>}
-              {locked && <p className="rounded-lg bg-bad-soft px-3 py-2 text-xs text-bad">Zu viele Versuche. Gesperrt für {STEP_UP_POLICY.lockMin} Minuten. Melde dich mit dem Handy an.</p>}
+              {wrong > 0 && !locked && <p className="rounded-lg bg-bad-soft px-3 py-2 text-xs text-bad">E-Mail oder Passwort falsch. Noch {security.maxWrong - wrong} Versuche.</p>}
+              {locked && <p className="rounded-lg bg-bad-soft px-3 py-2 text-xs text-bad">Zu viele Versuche. Gesperrt für {security.lockMin} Minuten. {security.qrLogin && 'Melde dich mit dem Handy an.'}</p>}
               <Button variant="primary" size="lg" className="w-full" disabled={!pw || locked} onClick={submit}>Anmelden</Button>
               <p className="text-xs text-muted">Dummy: Das Passwort ist „{DEMO_PASSWORD}“.</p>
             </div>

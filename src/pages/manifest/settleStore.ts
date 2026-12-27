@@ -24,7 +24,10 @@ export interface Settlement {
   jumps: number; paidSeats: number; flight?: string
   /** The price of the jumps (without Zusatzkosten). */ price: number
   /** [Entwurf] Zusatzkosten charged with it. */ extras: SettleExtra[]
-  /** `bar` as soon as some cash came in; `cash` is the cash after corrections. */ how: 'konto' | 'bar'; cash: number
+  /** `bar` as soon as some cash came in; `cash` is the cash after corrections. */ how: 'konto' | 'bar' | 'karte'; cash: number
+  /** Paid with a bank card. */ card?: number
+  /** Jumps taken from the Sprungkarte (price 0). */ cardJumps?: number
+  /** Preiskorrektur: the jumps would have cost `from`. */ priceFix?: { from: number; reason: string }
   /** Betriebskonto before. */ before: number
   time: string; by: string
   /** The member went home with it. */ checkedOut: boolean
@@ -50,12 +53,13 @@ const nid = (p: string) => `${p}-${Date.now()}-${Math.floor(Math.random() * 1000
 export function useSettleStore() {
   const s = useSyncExternalStore(subscribe, () => state)
   return {
+    all: s.settlements,
     of: (dayId: string) => s.settlements.filter((x) => x.dayId === dayId),
     deposits: (dayId: string) => s.deposits.filter((x) => x.dayId === dayId),
     add: (x: Omit<Settlement, 'id' | 'fixes'>) => set({ ...state, settlements: [...state.settlements, { ...x, id: nid('st'), fixes: [] }] }),
-    fix: (id: string, f: SettleFix, extras?: SettleExtra[]) => set({ ...state, settlements: state.settlements.map((x) => (x.id === id ? { ...x, cash: f.toCash, how: f.toCash > 0 ? 'bar' : 'konto', extras: extras ?? x.extras, fixes: [...x.fixes, f] } : x)) }),
+    fix: (id: string, f: SettleFix, extras?: SettleExtra[]) => set({ ...state, settlements: state.settlements.map((x) => (x.id === id ? { ...x, cash: f.toCash, how: f.toCash > 0 ? 'bar' : x.card ? 'karte' : 'konto', extras: extras ?? x.extras, fixes: [...x.fixes, f] } : x)) }),
     /** [Entwurf] A flight was taken out of a settlement ("Load bearbeiten": the member was not on it); the credit is booked by the caller. */
-    uncover: (id: string, p: Pick<Settlement, 'loadIds' | 'jumps' | 'paidSeats' | 'price' | 'flight'>, f: SettleFix) => set({ ...state, settlements: state.settlements.map((x) => (x.id === id ? { ...x, ...p, fixes: [...x.fixes, f] } : x)) }),
+    uncover: (id: string, p: Pick<Settlement, 'loadIds' | 'jumps' | 'paidSeats' | 'price' | 'flight' | 'cardJumps'>, f: SettleFix) => set({ ...state, settlements: state.settlements.map((x) => (x.id === id ? { ...x, ...p, fixes: [...x.fixes, f] } : x)) }),
     deposit: (x: Omit<DayDeposit, 'id'>) => set({ ...state, deposits: [...state.deposits, { ...x, id: nid('dp') }] }),
   }
 }

@@ -6,7 +6,7 @@ import { converter } from '../aircraft/units'
 import LetterHead from '../members/LetterHead'
 import type { Branding } from '../members/data'
 import PrintFrame, { PRINT_PAGE } from '../../PrintFrame'
-import { afpCalc, ARM, DENSITY } from './calc'
+import { afpCalc, ARM } from './calc'
 
 
 /**
@@ -16,7 +16,7 @@ import { afpCalc, ARM, DENSITY } from './calc'
 export default function AfpPdf({ title, date, reg, type, d, data, result, design }: { title: string; date: string; reg: string; type: string; d: Detail; data: AfpData; result: AfpResult; design: Branding }) {
   const reserveMin = data.reserveMin ?? 30
   const alternateMin = data.alternateMin ?? 0
-  const c = afpCalc(d, { ...data, alternateMin, reserveMin })
+  const c = afpCalc(d, { ...data, alternateMin, reserveMin, density: data.fuelSupply?.density })
   const u = converter(d.units) // the table is in the units of the aircraft
   const armDigits = u.units.length === 'm' ? 3 : 2
   // A document for inspections: only logo and name in the head (if the club set them), no address, bank or registration numbers.
@@ -30,7 +30,7 @@ export default function AfpPdf({ title, date, reg, type, d, data, result, design
       <td className="py-1 text-right tabular-nums">{(u.mass(kg) * u.length(arm)).toFixed(1)}</td>
     </tr>
   )
-  const fuelKg = data.fuelL * DENSITY
+  const fuelKg = data.fuelL * c.density
   return (
     <PrintFrame name={title}>
     <div {...PRINT_PAGE} className="mx-auto w-full max-w-[600px] rounded-sm border border-line bg-white p-8 text-[11.5px] leading-relaxed text-slate-900 shadow-md">
