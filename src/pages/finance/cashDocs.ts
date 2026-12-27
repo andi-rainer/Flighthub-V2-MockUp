@@ -4,12 +4,14 @@
  */
 
 /** How one person or guest of a Sprungtag was settled. */
-export type DayHow = 'konto' | 'bar' | 'gast' | 'voucher' | 'online' | 'ticket' | 'offen'
+export type DayHow = 'konto' | 'bar' | 'karte' | 'gast' | 'voucher' | 'online' | 'ticket' | 'offen'
 export interface DayReportLine {
   who: string; memberId?: string
   /** "Sprung", "3 Sprünge", "Tandem" ... */ what: string
   price: number; how: DayHow
   /** Cash received for this line today (0: none). */ cash: number
+  /** Paid with a bank card today. */ card?: number
+  /** Members: jumps from the Sprungkarte. */ cardJumps?: number
   /** Voucher or ticket code. */ code?: string
   /** A guest paid at the manifest: booked one by one in the Kassa. */ ownLine?: boolean
   /** [Entwurf] Members: balance of the Betriebskonto before the closing. */ before?: number
@@ -71,7 +73,7 @@ export const dayCash = (r: Pick<DayReport, 'lines'>) => { const t = reportTotals
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** [Entwurf] Plain words for how a line was paid, as the manifest person and the Beleg say it. */
-export const HOW_WORDS: Record<DayHow, string> = { konto: 'vom Konto', bar: 'bar', gast: 'bar', voucher: 'Voucher', online: 'online bezahlt', ticket: 'Ticket bezahlt', offen: 'Überweisung offen' }
+export const HOW_WORDS: Record<DayHow, string> = { konto: 'vom Konto', bar: 'bar', karte: 'mit Karte', gast: 'bar', voucher: 'Gutschein', online: 'online bezahlt', ticket: 'Ticket bezahlt', offen: 'Überweisung offen' }
 
 /** "3 Sprünge", "1 Sprung, 1 Platz ohne Sprung" (seat paid by a no-show). */
 export const jumpsLabel = (jumps = 1, paidSeats = 0) =>
@@ -83,12 +85,13 @@ export interface MemberRow { line: DayReportLine; before?: number; after?: numbe
  * the Kassa before and after, every member with the balance before and after, every guest, redeemed vouchers and who is in minus.
  */
 export function daySummary(r: Pick<DayReport, 'lines' | 'cashBefore'>) {
-  const members: MemberRow[] = r.lines.filter((l) => !!l.memberId).map((line) => ({ line, before: line.before, after: line.before === undefined ? undefined : round2(line.before - line.price + line.cash) }))
+  const members: MemberRow[] = r.lines.filter((l) => !!l.memberId).map((line) => ({ line, before: line.before, after: line.before === undefined ? undefined : round2(line.before - line.price + line.cash + (line.card ?? 0)) }))
   const guests = r.lines.filter((l) => !l.memberId)
   const memberCash = round2(members.reduce((n, m) => n + m.line.cash, 0))
   const guestCash = round2(guests.reduce((n, l) => n + l.cash, 0))
   const cash = round2(memberCash + guestCash)
   return {
+    cardTotal: round2(r.lines.reduce((n, l) => n + (l.card ?? 0), 0)),
     members, guests, memberCash, guestCash, cash,
     memberTotal: round2(members.reduce((n, m) => n + m.line.price, 0)),
     guestTotal: round2(guests.reduce((n, l) => n + l.price, 0)),

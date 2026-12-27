@@ -50,8 +50,7 @@
 
 ## Stand Mock-up
 
-- Genehmigen eines Antrags „neu“ legt für neue Personen noch kein Mitglied an.
-- Der erste Beitrag wird beim Genehmigen nur berechnet und angezeigt, nicht in die Beitragsliste eingetragen.
-- Eine Änderung mit Datum in der Zukunft gilt sofort.
-- Beim Tandem-Check-in wird keine Mitgliedschaft vergeben (die Auswahl, welche, ist gezeigt).
-- Dokumentarten sind fest; Pflichten je Funktion fehlen; ein abgelaufenes Dokument warnt nur.
+- Der Import bestehender Daten ist nur als Knopf angedeutet.
+- Ein genehmigter Wechsel oder Austritt mit späterem Datum steht im Verlauf, wird an diesem Tag aber nicht von selbst wirksam.
+- Anträge zeigen Unterschrift und PDF, aber kein Siegel und keine Protokollseite.
+- Die Texte der Mahnungen stehen im Mahnwesen, nicht im Formular-Editor.

@@ -1,18 +1,24 @@
 import clsx from 'clsx'
 import { ArrowLeft, Check, Circle, Download, Lock, Printer } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AUSLAGE_ID, eur, members, type BankLine, type MoneyAccount } from '../../data'
 import { useSession } from '../../session/session'
 import { ActionPanel, Badge, Banner, Button, Card, Drawer, field, Segmented, useConfirm, usePaging } from '../../ui'
 import { TODAY_ISO, useApp } from '../../state'
 import { dmy } from '../manifest/data'
 import { useActor } from '../tickets/parts'
-import { monthOf, type Ledger } from './ledger'
+import { useDayCheck } from '../manifest/dayCheck'
+import { useSettleStore } from '../manifest/settleStore'
+import { useReserve } from '../tickets/reserve'
+import { DIFF_LABEL, monthOf, type Ledger } from './ledger'
+import { loanRest } from './loans'
+import { outOpen } from './outgoing'
+import StatementRun from './StatementRun'
 import { monthLabel } from './parts'
 import { balanceAt, computeClosing, monthEnd, useExtras, type Recon } from './results'
 import { ownCsv } from './Exceptions'
-import { isTodo, lineStatus, needsProof, ownStateOf, PROOF, proofOf, receiptsOf } from './status'
+import { isTodo, isUnpaid, lineStatus, needsProof, openOfReceipt, ownStateOf, PROOF, proofOf, receiptsOf } from './status'
 
 type View = '' | 'monat' | 'jahr' | 'pruefung' | 'export'
 const thisYear = Number(TODAY_ISO.slice(0, 4))
@@ -29,18 +35,24 @@ interface Check { id: string; label: string; open: number; go?: () => void; goLa
 function useChecks(ledger: Ledger) {
   const { flights } = useApp()
   const { reconOf } = useExtras()
+  const day = useDayCheck()
   const [, setParams] = useSearchParams()
   const navigate = useNavigate()
   return (m: string): Check[] => {
     const lines = ledger.lines.filter((l) => monthOf(l.date) === m)
     const st = lines.map((l) => lineStatus(l, ledger))
     const end = monthEnd(m)
-    const expenses = ledger.expenses.filter((x) => x.status === 'offen' && (ledger.receipts.find((r) => r.id === x.receiptId)?.date ?? x.submitted) <= end)
+    const expenses = ledger.expenses.filter((x) => (x.status === 'offen' || x.status === 'rueckfrage') && (ledger.receipts.find((r) => r.id === x.receiptId)?.date ?? x.submitted) <= end)
     const toCharge = flights.filter((f) => f.state === 'offen' && `${thisYear}-${f.date.slice(3, 5)}` === m)
     const unchecked = moneyAccounts(ledger).filter((a) => !reconOf(m, a.id))
     const bookings = () => setParams({ tab: 'bank', monat: m, offen: '1' })
+    const jumpDays = day.open(ledger.dayReports).filter((r) => monthOf(r.date) === m)
+    // Months are released in order: the oldest open one first.
+    const before = [...new Set(ledger.lines.map((l) => monthOf(l.date)))].filter((x) => x < m && !ledger.released[x]).sort()
     return [
       { id: 'ende', label: m < thisMonth ? 'Monat ist zu Ende' : 'Monat läuft noch', open: m < thisMonth ? 0 : 1 },
+      ...(before.length ? [{ id: 'reihenfolge', label: `Zuerst ${monthLabel(before[0])} freigeben`, open: before.length, go: () => setParams({ tab: 'zeitraeume', jahr: before[0].slice(0, 4), ansicht: 'monat', monat: before[0] }), goLabel: 'Öffnen' }] : []),
+      { id: 'sprungtage', label: 'Sprungtage festgeschrieben', open: jumpDays.length, go: () => navigate(`/manifest/${jumpDays[0]?.dayId}?pruefen=1`), goLabel: 'Zum Sprungtag' },
       { id: 'zuordnen', label: 'Alle Buchungen zugeordnet', open: st.filter((s) => s === 'offen').length, go: bookings, goLabel: 'Zu den Buchungen' },
       { id: 'beleg', label: 'Jede Buchung mit Rechnung oder Eigenbeleg', open: st.filter((s) => s === 'beleg' || s === 'abweichung' || s === 'ausnahme').length, go: bookings, goLabel: 'Zu den Buchungen' },
       ...(lines.some((l) => ledger.exempt[l.id]?.own) ? [{ id: 'unterschrift', label: 'Eigenbelege mit zwei Unterschriften', open: st.filter((s) => s === 'unterschrift').length, go: () => setParams({ tab: 'rechnungen', status: 'ausnahmen' }), goLabel: 'Zum Gegenzeichnen' }] : []),
@@ -140,7 +152,10 @@ function MonthClose({ month, ledger, onClose }: { month: string; ledger: Ledger;
   const checks = useChecks(ledger)(month)
   const [sure, setSure] = useState(false)
   const [lift, setLift] = useState(false)
+  const [liftWhy, setLiftWhy] = useState('')
   const may = can('billing.periods.release')
+  // Signed by both auditors: the year stays closed.
+  const audited = x.audits.filter((a) => a.year === month.slice(0, 4)).length >= 2
   const rel = ledger.released[month]
   const lines = ledger.lines.filter((l) => monthOf(l.date) === month)
   const invoices = ledger.receipts.filter((r) => lines.some((l) => l.id === r.lineId)).length
@@ -148,11 +163,11 @@ function MonthClose({ month, ledger, onClose }: { month: string; ledger: Ledger;
   const exceptions = lines.filter((l) => ledger.done[l.id] && ['beleg', 'abweichung', 'ausnahme', 'unterschrift'].includes(lineStatus(l, ledger)))
   const ownCovered = lines.filter((l) => proofOf(l, ledger) === 'eigenbeleg').length
   const ready = checks.every((c) => c.open === 0)
-  const release = () => { guarded('billing.periods.release', () => ledger.release(month, actor)); onClose() }
-  const reopen = () => { guarded('billing.periods.release', () => { ledger.reopen(month, actor); x.dropRecons(month) }); onClose() }
+  const release = () => { guarded('billing.periods.release', () => ledger.release(month, actor)) }
+  const reopen = () => { guarded('billing.periods.release', () => { ledger.reopen(month, actor, liftWhy.trim()); x.dropRecons(month) }); onClose() }
 
   const footer = rel
-    ? (may && !lift ? <div className="flex justify-end"><Button variant="danger" onClick={() => setLift(true)}>Freigabe aufheben</Button></div> : undefined)
+    ? (may && !lift && !audited ? <div className="flex justify-end"><Button variant="danger" onClick={() => setLift(true)}>Freigabe aufheben</Button></div> : undefined)
     : (
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className={clsx('flex items-center gap-2 text-sm', !ready && 'opacity-40')}><input type="checkbox" disabled={!ready} checked={sure} onChange={(e) => setSure(e.target.checked)} />Ich habe {monthLabel(month)} geprüft.</label>
@@ -168,10 +183,12 @@ function MonthClose({ month, ledger, onClose }: { month: string; ledger: Ledger;
           <Tile value={String(invoices)} label="Rechnungen" />
           <Tile value={eur(sum(lines, 1) + sum(lines, -1))} label="Saldo" />
         </div>
-        {rel && <Banner>Freigegeben von {rel.by} am {dmy(rel.at)}. Die Buchungen und Rechnungen sind gesperrt.</Banner>}
+        {rel && <Banner>Freigegeben von {rel.by} am {dmy(rel.at)}. Die Buchungen und Rechnungen sind gesperrt.{audited && ` ${month.slice(0, 4)} ist von beiden Rechnungsprüfern geprüft und bleibt geschlossen.`}</Banner>}
+        <StatementRun month={month} />
         {lift && (
-          <ActionPanel danger title="Freigabe aufheben" confirm="Freigabe aufheben" onCancel={() => setLift(false)} onConfirm={reopen}>
+          <ActionPanel danger title="Freigabe aufheben" confirm="Freigabe aufheben" disabled={!liftWhy.trim()} onCancel={() => setLift(false)} onConfirm={reopen}>
             <p>Die Buchungen von {monthLabel(month)} sind danach wieder änderbar, der Kontenabgleich ist neu zu machen. Wer die Freigabe aufhebt, steht bei jeder Buchung.</p>
+            <label className="block font-medium">Grund<input value={liftWhy} onChange={(e) => setLiftWhy(e.target.value)} className={`${field} mt-1 w-full font-normal`} /></label>
           </ActionPanel>
         )}
 
@@ -219,7 +236,7 @@ const Tile = ({ value, label }: { value: string; label: string }) => (
 
 const NOTES = [500, 200, 100, 50, 20, 10, 5]
 const COINS = [2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]
-const KIND = { bank: 'Kontoauszug', bar: 'gezählt', spar: 'laut Sparbuch' } as const
+const KIND = { bank: 'Kontoauszug', bar: 'gezählt', spar: 'laut Sparbuch', dienst: 'laut Anbieter' } as const
 
 /**
  * Soll (the books at month end) against Ist (statement, count, savings book). A difference is never confirmed away: it becomes a booking on
@@ -279,7 +296,7 @@ function ReconRow({ account: a, month, ledger, locked }: { account: MoneyAccount
 function SubHeader({ title, onBack, children }: { title: string; onBack: () => void; children?: ReactNode }) {
   return (
     <div className="space-y-3">
-      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline"><ArrowLeft size={15} />Zurück zu Zeiträume</button>
+      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline"><ArrowLeft size={15} />Zurück zum Abschluss</button>
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">{title}</h2><div className="flex flex-wrap items-center gap-2">{children}</div></div>
     </div>
   )
@@ -296,6 +313,7 @@ const download = (name: string, rows: (string | number)[][]) => {
 /** Einnahmen-Ausgaben-Rechnung and Vermögensübersicht of a year (§ 21 VerG), printable and as CSV. */
 function YearClosing({ ledger, year, picker, onBack, onMonth }: { ledger: Ledger; year: string; picker: ReactNode; onBack: () => void; onMonth: (m: string) => void }) {
   const { audits } = useExtras()
+  const vouchers = useReserve()
   const c = computeClosing(ledger, year)
   const months = monthsOf(year)
   const released = months.filter((m) => ledger.released[m]).length
@@ -307,7 +325,11 @@ function YearClosing({ ledger, year, picker, onBack, onMonth }: { ledger: Ledger
   const running = Number(year) === thisYear
   const owed = members.filter((m) => (ledger.balances[m.id] ?? 0) < 0).reduce((n, m) => n + ledger.balances[m.id], 0)
   const credit = members.filter((m) => (ledger.balances[m.id] ?? 0) > 0).reduce((n, m) => n + ledger.balances[m.id], 0)
-  const unpaid = ledger.receipts.filter((r) => !r.lineId && !r.outgoing && !ledger.expenseOf(r.id)).reduce((n, r) => n + r.amount, 0)
+  const unpaid = ledger.receipts.filter((r) => isUnpaid(r, ledger)).reduce((n, r) => n + openOfReceipt(r), 0)
+  const invoiced = ledger.invoices.reduce((n, i) => n + outOpen(i), 0)
+  const debt = ledger.loans.reduce((n, l) => n + loanRest(l), 0)
+  const { country } = useApp()
+  const due = new Date(Date.UTC(Number(year) + 1, country.yearEndMonths, 0)).toISOString().slice(0, 10)
   const csv = () => download(`Einnahmen-Ausgaben-${year}.csv`, [
     ['Einnahmen-Ausgaben-Rechnung', year], [], ['Einnahmen', ''], ...c.income.map((r) => [r.name, r.amount]), ['Summe Einnahmen', c.totalIn], [],
     ['Ausgaben', ''], ...c.cost.map((r) => [r.name, r.amount]), ['Summe Ausgaben', c.totalOut], [], [surplus >= 0 ? 'Überschuss' : 'Fehlbetrag', surplus], [],
@@ -324,7 +346,7 @@ function YearClosing({ ledger, year, picker, onBack, onMonth }: { ledger: Ledger
       <div className="flex flex-wrap gap-2 text-sm">
         <Badge tone={released === 12 ? 'ok' : 'warn'}>{released} von 12 Monaten freigegeben</Badge>
         <Badge tone={signed.length >= 2 ? 'ok' : 'neutral'}>{signed.length === 0 ? 'nicht geprüft' : `geprüft von ${signed.map((a) => a.by).join(', ')}`}</Badge>
-        <Badge>Frist 31.05.{Number(year) + 1}</Badge>
+        <Badge>Frist {dmy(due)}</Badge>
       </div>
       {(c.openCount > 0 || firstOpen) && (
         <Banner tone="warn">
@@ -360,7 +382,11 @@ function YearClosing({ ledger, year, picker, onBack, onMonth }: { ledger: Ledger
                 <tr className="bg-slate-50/60 text-xs uppercase tracking-wide text-muted"><td className="px-4 py-1" colSpan={2}>Forderungen und Verbindlichkeiten, Stand heute</td></tr>
                 <tr><td className="px-4 py-2">Betriebskonten im Minus (Forderungen)</td><td className="px-4 py-2 text-right">{eur(-owed)}</td></tr>
                 <tr><td className="px-4 py-2">Guthaben auf Betriebskonten (Verbindlichkeiten)</td><td className="px-4 py-2 text-right">{eur(credit)}</td></tr>
-                <tr><td className="px-4 py-2">Rechnungen ohne Abbuchung (Verbindlichkeiten)</td><td className="px-4 py-2 text-right">{eur(unpaid)}</td></tr>
+                <tr><td className="px-4 py-2">Offene Ausgangsrechnungen (Forderungen)</td><td className="px-4 py-2 text-right">{eur(invoiced)}</td></tr>
+                <tr><td className="px-4 py-2">Offene Eingangsrechnungen (Verbindlichkeiten)</td><td className="px-4 py-2 text-right">{eur(unpaid)}</td></tr>
+                <tr><td className="px-4 py-2">Gutscheine und Tickets, bezahlt und nicht geflogen</td><td className="px-4 py-2 text-right">{eur(vouchers.liability)}</td></tr>
+                {debt > 0 && <tr><td className="px-4 py-2">Kredite</td><td className="px-4 py-2 text-right">{eur(debt)}</td></tr>}
+                <tr><td className="px-4 py-2" colSpan={2}><Link to="/finanzen?tab=vermoegen" className="font-medium text-brand hover:underline">Vermögen im Einzelnen</Link></td></tr>
               </tbody>
             </table>
           )}
@@ -386,11 +412,11 @@ function Group({ title, rows, total }: { title: string; rows: { name: string; am
  * releases with their balance checks. The sign-off ("geprüft") needs its own right, which the board does not hold by default.
  */
 function Audit({ ledger, year, picker, onBack }: { ledger: Ledger; year: string; picker: ReactNode; onBack: () => void }) {
-  const { can } = useApp()
+  const { can, days } = useApp()
   const { guarded } = useSession()
   const actor = useActor()
   const x = useExtras()
-  const [part, setPart] = useState<'ausnahmen' | 'eigenbelege' | 'aenderungen' | 'freigaben'>('ausnahmen')
+  const [part, setPart] = useState<string>('ausnahmen')
   const [signing, setSigning] = useState(false)
   const [note, setNote] = useState('')
   const [sure, setSure] = useState(false)
@@ -404,6 +430,18 @@ function Audit({ ledger, year, picker, onBack }: { ledger: Ledger; year: string;
   const signed = x.audits.filter((a) => a.year === year)
   const complete = monthsOf(year).every((m) => ledger.released[m])
   const mine = signed.some((a) => a.by === actor)
+  const settled = useSettleStore(), day = useDayCheck()
+  const of = (iso: string) => iso.startsWith(year)
+  const text = (id: string) => { const l = name(id); return l ? `${ledger.numbers[id] ?? ''} ${l.bookingText ?? l.text}`.trim() : id }
+  const dayOf = (dayId: string) => days.find((d) => d.id === dayId)?.date ?? ''
+  // Everything that went another way than usual, each with its reason and who did it.
+  const findings: { id: string; label: string; rows: Finding[] }[] = [
+    { id: 'differenzen', label: 'Differenzposten', rows: Object.entries(ledger.diffs).flatMap(([id, ds]) => ds.filter(() => of(name(id)?.date ?? '')).map((d) => ({ date: name(id)!.date, what: `${DIFF_LABEL[d.kind]}: ${text(id)}`, why: d.reason, by: d.by, amount: d.amount, line: id }))) },
+    { id: 'kassa', label: 'Kassendifferenzen', rows: ledger.counts.filter((c) => of(c.date) && Math.abs(c.counted - c.expected) > 0.004).map((c) => ({ date: c.date, what: `${ledger.accountName(c.accountId)}: gezählt ${eur(c.counted)}, erwartet ${eur(c.expected)}`, why: c.reason ?? '', by: c.by, amount: c.counted - c.expected, line: c.lineId })) },
+    { id: 'stornos', label: 'Stornos', rows: [...Object.entries(ledger.cancelled).filter(([, c]) => of(c.at)).map(([id, c]) => ({ date: c.at, what: text(id), why: c.reason, by: c.by, amount: name(id)?.amount ?? 0, line: id })), ...ledger.invoices.filter((i) => i.creditFor && of(i.date)).map((i) => ({ date: i.date, what: `Gutschrift ${i.no} zu ${i.creditFor}, ${i.customer}`, why: i.reason ?? '', by: '', amount: i.items.reduce((n, y) => n + y.amount, 0) }))] },
+    { id: 'geoeffnet', label: 'Wieder geöffnete Monate', rows: ledger.reopened.filter((r) => r.month.startsWith(year)).map((r) => ({ date: r.at, what: monthLabel(r.month), why: r.reason, by: r.by })) },
+    { id: 'preise', label: 'Preiskorrekturen', rows: [...settled.all.filter((z) => z.priceFix && of(dayOf(z.dayId))).map((z) => ({ date: dayOf(z.dayId), what: `${z.name}: ${eur(z.price)} statt ${eur(z.priceFix!.from)}`, why: z.priceFix!.reason, by: z.by, amount: z.price - z.priceFix!.from })), ...ledger.dayReports.filter((r) => of(r.date)).flatMap((r) => (day.reviewOf(r.id).corrections ?? []).map((c) => ({ date: r.date, what: `${c.who}: ${eur(c.to)} statt ${eur(c.from)}`, why: c.reason, by: c.by, amount: c.to - c.from })))] },
+  ]
   const pageA = usePaging(missing, year)
   const pageB = usePaging(changes, year)
   const pageC = usePaging(owned, year)
@@ -432,7 +470,13 @@ function Audit({ ledger, year, picker, onBack }: { ledger: Ledger; year: string;
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />Ich habe die Bücher {year} geprüft.</label>
         </ActionPanel>
       )}
-      <Segmented value={part} onChange={setPart} options={[{ value: 'ausnahmen', label: `Ohne Beleg (${missing.length})` }, { value: 'eigenbelege', label: `Durch Eigenbeleg gedeckt (${owned.length})` }, { value: 'aenderungen', label: `Änderungen (${changes.length})` }, { value: 'freigaben', label: 'Freigaben und Kontenabgleich' }]} />
+      <div className="flex flex-wrap gap-1.5">
+        {[{ value: 'ausnahmen', label: 'Ohne Beleg', n: missing.length }, { value: 'eigenbelege', label: 'Eigenbelege', n: owned.length }, { value: 'aenderungen', label: 'Änderungen', n: changes.length }, ...findings.map((f) => ({ value: f.id, label: f.label, n: f.rows.length })), { value: 'freigaben', label: 'Freigaben und Kontenabgleich', n: undefined }, { value: 'stichproben', label: 'Stichproben', n: undefined }].map((o) => (
+          <button key={o.value} onClick={() => setPart(o.value)} className={clsx('rounded-full border px-3 py-1 text-sm', part === o.value ? 'border-brand bg-brand-soft font-medium text-brand' : 'border-line bg-surface text-muted hover:text-ink')}>{o.label}{o.n !== undefined && ` (${o.n})`}</button>
+        ))}
+      </div>
+      {findings.map((f) => part === f.id && <Findings key={f.id} rows={f.rows} />)}
+      {part === 'stichproben' && <Samples ledger={ledger} lines={lines} />}
       {part === 'ausnahmen' && (
         <Card className="overflow-hidden">
           <div className="divide-y divide-line text-sm">
@@ -506,12 +550,58 @@ function Audit({ ledger, year, picker, onBack }: { ledger: Ledger; year: string;
   )
 }
 
-/** The export for the tax adviser: a range of months, as CSV or in a DATEV-like layout, with the invoices and the lists of the closing. */
+interface Finding { date: string; what: string; why: string; by: string; amount?: number; line?: string }
+function Findings({ rows }: { rows: Finding[] }) {
+  const paging = usePaging([...rows].sort((a, b) => b.date.localeCompare(a.date)), String(rows.length))
+  return (
+    <Card className="overflow-hidden">
+      <div className="divide-y divide-line text-sm">
+        {paging.rows.map((r, i) => (
+          <div key={i} className="grid gap-x-3 px-4 py-2 md:grid-cols-[5.5rem_minmax(0,1.6fr)_minmax(0,1.6fr)_9rem_7rem]">
+            <span className="tabular-nums text-muted">{dmy(r.date)}</span>
+            {r.line ? <Link to={`/finanzen?tab=bank&line=${r.line}`} className="truncate hover:text-brand hover:underline">{r.what}</Link> : <span className="truncate">{r.what}</span>}
+            <span>{r.why}</span><span className="text-muted">{r.by}</span><span className="text-right tabular-nums">{r.amount === undefined ? '' : eur(r.amount)}</span>
+          </div>
+        ))}
+        {rows.length === 0 && <p className="p-6 text-center text-muted">Nichts in diesem Jahr.</p>}
+      </div>
+      {paging.bar}
+    </Card>
+  )
+}
+
+/** A random sample of the bookings of the year; ticked off one by one. */
+function Samples({ ledger, lines }: { ledger: Ledger; lines: BankLine[] }) {
+  const [size, setSize] = useState(10)
+  const draw = (n: number) => [...lines].sort(() => Math.random() - 0.5).slice(0, n).sort((a, b) => a.date.localeCompare(b.date)).map((l) => l.id)
+  const [ids, setIds] = useState<string[]>(() => draw(10))
+  const [ok, setOk] = useState<string[]>([])
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-sm">
+        <span className="font-medium">{ok.length} von {ids.length} geprüft</span>
+        <span className="ml-auto flex items-center gap-2"><select aria-label="Umfang" value={size} onChange={(e) => setSize(Number(e.target.value))} className={field}>{[10, 25, 50].map((n) => <option key={n} value={n}>{n} Buchungen</option>)}</select><Button onClick={() => { setIds(draw(size)); setOk([]) }}>Neu ziehen</Button></span>
+      </div>
+      <div className="divide-y divide-line text-sm">
+        {ids.flatMap((id) => { const l = lines.find((y) => y.id === id); return l ? [(
+          <div key={id} className="grid items-center gap-x-3 px-4 py-2 md:grid-cols-[1.5rem_7rem_5.5rem_minmax(0,1.5fr)_minmax(0,1.3fr)_7rem]">
+            <input type="checkbox" aria-label={`${ledger.numbers[id]} geprüft`} checked={ok.includes(id)} onChange={() => setOk(ok.includes(id) ? ok.filter((y) => y !== id) : [...ok, id])} />
+            <Link to={`/finanzen?tab=bank&line=${id}`} className="tabular-nums text-brand hover:underline">{ledger.numbers[id]}</Link><span className="tabular-nums text-muted">{dmy(l.date)}</span>
+            <span className="truncate">{l.bookingText ?? l.text}</span><span className="truncate text-muted">{receiptsOf(l, ledger).map((r) => r.number ?? r.name).join(', ') || PROOF[proofOf(l, ledger)]}</span><span className="text-right tabular-nums">{eur(l.amount)}</span>
+          </div>
+        )] : [] })}
+      </div>
+    </Card>
+  )
+}
+
+/** The export for the tax adviser: a range of months, as CSV or in the layout of the country (BMD, DATEV), with the invoices and the lists of the closing. */
 function Export({ ledger, year, onBack }: { ledger: Ledger; year: string; onBack: () => void }) {
   const opts = Array.from(new Set(ledger.lines.map((l) => monthOf(l.date)))).sort().reverse()
   const [from, setFrom] = useState(`${year}-01`)
   const [to, setTo] = useState(Number(year) === thisYear ? opts.find((m) => ledger.released[m]) ?? thisMonth : `${year}-12`)
-  const [format, setFormat] = useState<'csv' | 'datev'>('csv')
+  const { country } = useApp()
+  const [format, setFormat] = useState<'csv' | 'steuer'>('steuer')
   const [parts, setParts] = useState({ belege: true, ausnahmen: true, abgleich: true, ear: true })
   const [made, setMade] = useState<string | null>(null)
   const x = useExtras()
@@ -523,11 +613,21 @@ function Export({ ledger, year, onBack }: { ledger: Ledger; year: string; onBack
   const recons = x.recons.filter((r) => months.includes(r.month))
   const base = `Buchungen_${from}_${to}`
   const cc = (l: BankLine) => ledger.codingOfLine(l).map((c) => `${ledger.costCenters.find((x) => x.id === c.costCenterId)?.name} / ${ledger.categories.find((x) => x.id === c.categoryId)?.name}`).join(', ')
+  const center = (l: BankLine) => ledger.codingOfLine(l).map((c) => ledger.costCenters.find((x) => x.id === c.costCenterId)?.name).join(', ')
+  const cat = (l: BankLine) => ledger.codingOfLine(l).map((c) => ledger.categories.find((x) => x.id === c.categoryId)?.name).join(', ')
   const no = (l: BankLine) => receiptsOf(l, ledger).map((r) => r.number ?? r.name).join(', ')
-  const csv = () => download(`${base}${format === 'datev' ? '_DATEV' : ''}.csv`, format === 'datev'
-    ? [['Umsatz', 'Soll/Haben', 'Konto', 'Gegenkonto (Kostenstelle)', 'Belegdatum', 'Belegfeld 1', 'Buchungstext'], ...lines.map((l) => [Math.abs(l.amount), l.amount < 0 ? 'H' : 'S', ledger.accountName(l.accountId), cc(l), dmy(l.date), no(l), l.bookingText ?? l.text])]
-    : [['Datum', 'Konto', 'Buchung', 'Betrag', 'Kostenstelle / Kostenart', 'Rechnung', 'Eigenbeleg', 'Status'], ...lines.map((l) => [dmy(l.date), ledger.accountName(l.accountId), l.bookingText ?? l.text, l.amount, cc(l), no(l), ledger.exempt[l.id]?.own?.no ?? '', ledger.isLocked(l.date) ? 'freigegeben' : 'offen'])])
-  const files = [`${base}${format === 'datev' ? '_DATEV' : ''}.csv`, ...(parts.belege ? [`Belege/ (${receipts.length} PDF)`] : []), ...(parts.ausnahmen ? [`Eigenbelege.csv (${exceptions.length})`] : []), ...(parts.abgleich ? [`Kontenabgleich.csv (${recons.length})`] : []), ...(parts.ear ? ['Einnahmen-Ausgaben.pdf'] : [])]
+  const areaOf = (id: string) => ledger.costCenters.find((c) => c.id === id)?.taxArea ?? country.taxAreas[0]
+  const areas = (l: BankLine) => [...new Set(ledger.codingOfLine(l).map((c) => areaOf(c.costCenterId)))].join(', ')
+  const state = (l: BankLine) => (ledger.isLocked(l.date) ? 'freigegeben' : 'vorläufig')
+  const file = `${base}${format === 'steuer' ? `_${country.export}` : ''}.csv`
+  const head = { BMD: ['satzart', 'belegnr', 'belegdatum', 'konto', 'gegenkonto', 'betrag', 'buchsymbol', 'text', 'kost', 'steuerbereich', 'status'], DATEV: ['Umsatz', 'Soll/Haben', 'Konto', 'Gegenkonto', 'Belegdatum', 'Belegfeld 1', 'Belegfeld 2', 'Buchungstext', 'KOST1', 'Steuerbereich', 'Status'] }[country.export]
+  const cell = (l: BankLine) => (country.export === 'BMD'
+    ? ['0', ledger.numbers[l.id] ?? '', dmy(l.date), ledger.accountName(l.accountId), cat(l), l.amount, l.amount < 0 ? 'ER' : 'AR', l.bookingText ?? l.text, center(l), areas(l), state(l)]
+    : [Math.abs(l.amount), l.amount < 0 ? 'H' : 'S', ledger.accountName(l.accountId), cat(l), dmy(l.date), ledger.numbers[l.id] ?? '', no(l), l.bookingText ?? l.text, center(l), areas(l), state(l)])
+  const csv = () => download(file, format === 'steuer'
+    ? [head, ...lines.map(cell)]
+    : [['Nummer', 'Datum', 'Konto', 'Buchung', 'Betrag', 'Kostenstelle / Kostenart', 'Steuerbereich', 'Rechnung', 'Eigenbeleg', 'Status'], ...lines.map((l) => [ledger.numbers[l.id] ?? '', dmy(l.date), ledger.accountName(l.accountId), l.bookingText ?? l.text, l.amount, cc(l), areas(l), no(l), ledger.exempt[l.id]?.own?.no ?? '', state(l)])])
+  const files = [file, ...(parts.belege ? [`Belege/ (${receipts.length} PDF)`] : []), ...(parts.ausnahmen ? [`Eigenbelege.csv (${exceptions.length})`] : []), ...(parts.abgleich ? [`Kontenabgleich.csv (${recons.length})`] : []), ...(parts.ear ? ['Einnahmen-Ausgaben.pdf'] : [])]
 
   return (
     <div className="max-w-3xl space-y-4">
@@ -536,7 +636,7 @@ function Export({ ledger, year, onBack }: { ledger: Ledger; year: string; onBack
         <div className="flex flex-wrap items-end gap-3">
           <label className="block font-medium">Von<select value={from} onChange={(e) => setFrom(e.target.value)} className={`${field} mt-1 block w-44`}>{opts.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
           <label className="block font-medium">Bis<select value={to} onChange={(e) => setTo(e.target.value)} className={`${field} mt-1 block w-44`}>{opts.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
-          <Segmented value={format} onChange={setFormat} options={[{ value: 'csv', label: 'CSV' }, { value: 'datev', label: 'DATEV-Format' }]} />
+          <Segmented value={format} onChange={setFormat} options={[{ value: 'steuer', label: country.export }, { value: 'csv', label: 'CSV' }]} />
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           {([['belege', `Rechnungen als PDF (${receipts.length})`], ['ausnahmen', `Eigenbelege (${exceptions.length})`], ['abgleich', 'Kontenabgleich'], ['ear', 'Einnahmen-Ausgaben-Rechnung']] as const).map(([k, label]) => (

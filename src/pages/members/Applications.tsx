@@ -3,14 +3,16 @@ import { FileText, Lock, Plus, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { eur, members } from '../../data'
-import { useApp } from '../../state'
-import { Badge, Banner, Button, Card, Drawer, Segmented, usePaging } from '../../ui'
+import { TODAY_ISO, useApp } from '../../state'
+import { ActionPanel, Badge, Banner, Button, Card, Drawer, Segmented, usePaging } from '../../ui'
 import AppCreate from './AppCreate'
 import { EXPIRES_TXT, LinkShare, NOW_TXT, TODAY_TXT, nextStep, pdfName, statusTone } from './appHelpers'
-import { KIND_LABEL, durationText, fmtDate, nameOf, schedule, type AppKind, type Application, type Effect } from './data'
+import { KIND_LABEL, durationText, fmtDate, nameOf, parseDate, schedule, type AppKind, type Application, type Effect } from './data'
 import FormFields, { answersOf, missingFields } from './FormFields'
 import PdfSheet from './PdfSheet'
 import { useSession } from '../../session/session'
+import { newInvite } from './invite'
+import { useActor } from '../tickets/parts'
 
 type Filter = 'alle' | 'entscheiden' | 'wartet' | 'erledigt'
 /** Not finished yet: a new application of the same kind for the same person or address replaces it. */
@@ -73,8 +75,11 @@ export default function Applications({ preset, initialOpen, onConsumed }: { pres
 function Detail({ app, onClose, onPatch, onRemove }: { app: Application; onClose: () => void; onPatch: (p: Partial<Application>) => void; onRemove: () => void }) {
   const nav = useNavigate()
   const { guarded } = useSession()
-  const { can, types, patterns, changeMembership, addHistory, forms } = useApp()
+  const actor = useActor()
+  const { can, types, patterns, changeMembership, addHistory, addMember, setInvite, fees, setFees, forms } = useApp()
   const [result, setResult] = useState<string | null>(null)
+  const [declining, setDeclining] = useState(false)
+  const [why, setWhy] = useState('')
   const [showPdf, setShowPdf] = useState(false)
   const [blank, setBlank] = useState(false)
   const form = forms.find((f) => f.name === app.formName)
@@ -89,22 +94,41 @@ function Detail({ app, onClose, onPatch, onRemove }: { app: Application; onClose
     onPatch({ status: 'Genehmigt', decidedBy: `Schriftführer, ${TODAY_TXT}` })
     const who = members.find((m) => m.id === app.memberId) ?? members.find((m) => m.name === app.person)
     if (app.kind === 'Beendigung') { if (who) addHistory(who.id, 'Mitgliedschaft', `${app.answers.Art === 'Ausschluss' ? 'Ausschluss' : 'Austritt'} zum ${exitDate}`, { appId: app.id }); return setResult(`Mitgliedschaft endet zum ${exitDate}. Offene Beiträge bleiben fällig. In der Mitgliederliste steht jetzt „Austritt zum …“.`) }
-    const person = members.find((m) => m.id === app.memberId) ?? members.find((m) => m.name === app.person)
     const t = types.find((x) => x.name === (byEffect('mitgliedschaft') ?? (app.kind === 'Neu' ? app.answers['Gewünschte Mitgliedschaft'] : app.answers['Neue Mitgliedschaft']))) ?? types[0]
-    if (person) changeMembership(person.id, t.id, { appId: app.id, text: app.kind === 'Neu' ? `Aufnahme: ${t.name}` : undefined, details: validFrom ? [`Gültig ab ${validFrom}`] : undefined })
+    const start = validFrom && /^\d{2}\.\d{2}\.\d{4}$/.test(validFrom) && validFrom.split('.').reverse().join('-') > TODAY_ISO ? parseDate(validFrom.split('.').reverse().join('-')) : parseDate(TODAY_ISO)
+    // A change with a later date only becomes a plan: until then the old membership goes on.
+    const later = app.kind === 'Änderung' && start > parseDate(TODAY_ISO)
+    let person = who
+    if (!person && app.kind === 'Neu') {
+      // A new person: the approval creates the member with the answers of the form and invites them.
+      const a = app.answers, email = app.email ?? a['E-Mail'] ?? ''
+      person = { id: `m-${Date.now()}`, type: 'ord', name: app.person, functions: [], balance: 0, membership: 'aktiv', docs: [] }
+      addMember(person, t.id, { first: a.Vorname ?? '', last: a.Nachname ?? '', email, phone: a.Telefon ?? '', birth: a.Geburtsdatum ?? '', street: a['Straße'] ?? '', no: a.Hausnummer ?? '', zip: a.PLZ ?? '', city: a.Stadt ?? '', country: a.Land ?? 'Österreich' })
+      if (email) setInvite(person.id, newInvite('mail', actor, TODAY_ISO))
+      onPatch({ status: 'Genehmigt', decidedBy: `Schriftführer, ${TODAY_TXT}`, memberId: person.id })
+      addHistory(person.id, 'Mitgliedschaft', `Aufnahme: ${t.name}`, { appId: app.id, details: validFrom ? [`Gültig ab ${validFrom}`] : undefined })
+    } else if (person && later) addHistory(person.id, 'Mitgliedschaft', `Wechsel zu ${t.name} ab ${validFrom}`, { appId: app.id })
+    else if (person) changeMembership(person.id, t.id, { appId: app.id, text: app.kind === 'Neu' ? `Aufnahme: ${t.name}` : undefined, details: validFrom ? [`Gültig ab ${validFrom}`] : undefined })
     const pattern = patterns.find((x) => x.id === t.patternId)!
-    const [first, second] = schedule(new Date(2026, 10, 7), t.amount, pattern, 2, t.renew)
-    setResult(`${app.person} hat jetzt die Mitgliedschaft ${t.name} (${pattern.name}). Erster Beitrag: ${eur(first.amount)} (${first.note})${second ? `, danach ${eur(second.amount)} am ${fmtDate(second.date)}` : t.duration ? `, einmalig, die Mitgliedschaft endet nach ${durationText(t.duration)}` : ''}.${app.kind === 'Änderung' && validFrom ? ` Gültig ab ${validFrom}.` : ''}`)
+    const [first, second] = schedule(start, t.amount, pattern, 2, t.renew)
+    if (!later && first.amount > 0 && !fees.some((f) => f.person === app.person && f.type === t.name)) setFees([{ id: `f-${Date.now()}`, person: app.person, type: t.name, amount: first.amount, note: first.note, due: fmtDate(first.date), state: 'faellig' }, ...fees])
+    setResult(`${app.person} ${later ? `wechselt am ${validFrom} zur Mitgliedschaft` : 'hat jetzt die Mitgliedschaft'} ${t.name} (${pattern.name}). Erster Beitrag: ${eur(first.amount)} (${first.note})${second ? `, danach ${eur(second.amount)} am ${fmtDate(second.date)}` : t.duration ? `, einmalig, die Mitgliedschaft endet nach ${durationText(t.duration)}` : ''}.`)
   }
 
   const knownKeys = new Set(version.fields.filter((f) => f.source).map((f) => f.label))
 
   return (
     <Drawer open title={`${KIND_LABEL[app.kind]}: ${app.person}`} onClose={onClose} size="xl"
-      footer={app.status === 'Unterzeichnet' && can('members.applications.decide') ? (
-        <div className="flex gap-2"><Button variant="primary" className="flex-1" onClick={() => guarded('members.applications.decide', approve)}>Genehmigen</Button><Button variant="danger" onClick={() => guarded('members.applications.decide', () => onPatch({ status: 'Abgelehnt', decidedBy: `Schriftführer, ${TODAY_TXT}` }))}>Ablehnen</Button></div>
+      footer={app.status === 'Unterzeichnet' && !declining && can('members.applications.decide') ? (
+        <div className="flex gap-2"><Button variant="primary" className="flex-1" onClick={() => guarded('members.applications.decide', approve)}>Genehmigen</Button><Button variant="danger" onClick={() => setDeclining(true)}>Ablehnen</Button></div>
       ) : undefined}>
       <div className="space-y-5">
+        {declining && (
+          <ActionPanel danger title="Antrag ablehnen" confirm="Ablehnen" disabled={!why.trim()} onCancel={() => setDeclining(false)}
+            onConfirm={() => guarded('members.applications.decide', () => { onPatch({ status: 'Abgelehnt', decidedBy: `Schriftführer, ${TODAY_TXT}`, note: `Abgelehnt: ${why.trim()}` }); setDeclining(false) })}>
+            <label className="block text-sm font-medium">Grund<input value={why} onChange={(e) => setWhy(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-line bg-surface px-3 font-normal" /></label>
+          </ActionPanel>
+        )}
         {result && <Banner>{result}</Banner>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2"><Badge tone={statusTone[app.status]}>{app.status}</Badge>{app.lang === 'en' && <Badge>English</Badge>}{app.channel && <Badge>{app.channel === 'Link' ? 'online per Link' : app.channel === 'Papier' ? 'Papierformular' : app.channel === 'Vor Ort' ? 'vor Ort' : 'Vorstand, ohne Unterschrift'}</Badge>}<span className="text-sm text-muted">{nextStep[app.status]}</span></div>

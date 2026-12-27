@@ -3,14 +3,14 @@ import { ArrowLeft, ArrowRight, CalendarClock, Check, ChevronDown, ChevronLeft, 
 import { useState, type ReactNode } from 'react'
 
 import MemberPicker from '../MemberPicker'
-import { CASH_ID, eur, members, type Jumper } from '../data'
+import { CARD_ID, CASH_ID, eur, members, type Jumper } from '../data'
 import { useSession } from '../session/session'
 import { flightNo, sportJumper, TODAY_ISO, useApp, type Load } from '../state'
 import { Card, useConfirm } from '../ui'
 import { CashCountDialog } from './finance/CashCount'
 import { DayCheckBadge, DayReportDrawer } from './finance/DayReport'
 import { daySummary, HOW_WORDS, jumpsLabel, notFlownSentence, type DayCashLine, type DayHow, type DayReport, type DayReportLine, type NotFlownLine } from './finance/cashDocs'
-import { byTime, capacityOf, dayName, dmy, fullName, sportPriceOn, weekday, windowLabel, type ManifestDay, type TandemBooking } from './manifest/data'
+import { byTime, capacityOf, dayName, dmy, fullName, memberPriceOn, weekday, windowLabel, withoutCheckin, type ManifestDay, type TandemBooking } from './manifest/data'
 import { useDayCheck } from './manifest/dayCheck'
 import { GuestPayDrawer } from './manifest/GuestPayment'
 import { guestPay, type GuestPay } from './manifest/payState'
@@ -24,6 +24,7 @@ import { notFlownLog } from './tickets/data'
 import { payTarget } from './tickets/payments'
 import { newLog, useActor } from './tickets/parts'
 import QuickTicket from './tickets/QuickTicket'
+import StrikeDrawer from './manifest/Strike'
 
 /**
  * Closing an operation day, done by the person at the manifest (a member, usually on a tablet). [Entwurf] A short guided flow:
@@ -44,7 +45,7 @@ const STEPS: { id: Step | 'fertig'; label: string }[] = [
   { id: 'uebersicht', label: 'Übersicht' },
   { id: 'fertig', label: 'Fertig' },
 ]
-type GuestChoice = 'bar' | 'offen'
+type GuestChoice = 'bar' | 'karte' | 'offen'
 type Outcome = 'verschoben' | 'nicht_erschienen'
 /** [Entwurf] The decision for one tandem guest who did not fly. `slot`: "dayId|windowId" of the new date; none: Termin offen. */
 interface Decision { outcome: Outcome; reason?: PostponeReason; note?: string; slot?: string; kulanz?: string; kulanzOk?: boolean; bulk?: boolean }
@@ -52,7 +53,7 @@ interface Decision { outcome: Outcome; reason?: PostponeReason; note?: string; s
 const now = () => new Date().toTimeString().slice(0, 5)
 
 export default function Closing({ day, flights, jumped, onBack, onBooked }: { day: ManifestDay; /** Flights flown that day. */ flights: number; jumped: Jumper[]; onBack: () => void; onBooked: () => void }) {
-  const { ledger, bookings, setBookings, vouchers, setVouchers, tickets, setTickets, loads, setLoads, memberCan, checkedIn, days, weights, settings } = useApp()
+  const { ledger, bookings, setBookings, vouchers, setVouchers, tickets, setTickets, loads, setLoads, checkedIn, days, weights, settings } = useApp()
   const { guarded } = useSession()
   const actor = useActor()
   const settle = useSettle(day)
@@ -78,7 +79,6 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
   const notLanded = dayLoads.filter((l) => l.status !== 'gelandet')
   const noPilot = landed.filter((l) => !l.pilotId)
   const patchLoad = (id: number, p: Partial<Load>) => setLoads((ls) => ls.map((l) => (l.id === id ? { ...l, ...p } : l)))
-  const dropLoad = (id: number) => setLoads((ls) => ls.filter((l) => l.id !== id))
   const flightsOf = (id: string) => { const n = landed.filter((l) => l.jumpers.some((x) => x.id === id)).map((l) => flightNo(loads, l)); return n.length ? `Flug ${n.join(', ')}` : undefined }
 
   // ---------- Sport jumpers: who jumped on which flight ----------
@@ -97,15 +97,11 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
     lines: [`${j.name} war nicht auf Flug ${flightNo(loads, l)}. Dieser Sprung wird nicht verrechnet.`],
     run: () => patchLoad(l.id, { jumpers: l.jumpers.filter((x) => x.id !== j.id) }),
   })
-  const strike = (l: Load) => confirm.ask({
-    title: `Flug ${flightNo(loads, l)} streichen?`, confirm: 'Ja, streichen', danger: true,
-    lines: [`Flug ${flightNo(loads, l)} · ${l.time}${l.jumpers.length ? ` · ${l.jumpers.length} an Bord, niemand wird verrechnet` : ' · leer'}`],
-    run: () => dropLoad(l.id),
-  })
+  const [striking, setStriking] = useState<Load | null>(null)
   const addTo = (l: Load, memberId: string) => {
     const m = members.find((x) => x.id === memberId)
     if (!m || l.jumpers.some((j) => j.memberId === memberId)) return
-    patchLoad(l.id, { jumpers: [...l.jumpers, sportJumper(m, weights[memberId], sportPriceOn(settings, day.date))] })
+    patchLoad(l.id, { jumpers: [...l.jumpers, sportJumper(m, weights[memberId], memberPriceOn(settings, memberId, day.date))] })
   }
   const toggleLoad = (id: number) => setOpenLoads((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))
   const onSomeFlight = new Set(dayLoads.flatMap((l) => l.jumpers.map((j) => j.memberId).filter(Boolean)))
@@ -162,12 +158,12 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
   const priceOf = (j: Jumper) => guestOf(j)?.item?.price ?? j.price
   const guestHow = (j: Jumper): DayHow => {
     if (guestState(j) === 'bezahlt') { const g = guestOf(j); return g?.what === 'Gutschein' ? 'voucher' : g?.what === 'Ticket' ? 'ticket' : 'online' }
-    return choiceOf(j) === 'bar' ? 'gast' : 'offen'
+    return choiceOf(j) === 'bar' ? 'gast' : (choiceOf(j) as DayHow)
   }
   const guestRows = jumped.filter(isGuest)
   const guestLines: DayReportLine[] = guestRows.map((j) => {
     const how = guestHow(j), g = guestOf(j)
-    return { who: nameOf(j), what: 'Tandem', price: priceOf(j), how, cash: how === 'gast' ? priceOf(j) : 0, code: g?.code, ownLine: how === 'gast' && !!g?.item, flight: flightsOf(j.id) }
+    return { who: nameOf(j), what: 'Tandem', price: priceOf(j), how, cash: how === 'gast' ? priceOf(j) : 0, card: how === 'karte' ? priceOf(j) : undefined, code: g?.code, ownLine: how === 'gast' && !!g?.item, flight: flightsOf(j.id) }
   })
   // Members: one line per settlement of the day, booked when it was settled.
   const settledRows = settle.done.filter((s) => s.loadIds.length > 0 || s.extras.length > 0)
@@ -177,7 +173,7 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
     const extras = extrasDiff(f.fromExtras ?? to, to).map((d) => `${d.amount > 0 ? '+' : '−'} ${d.name}`)
     return [...extras, f.fromCash !== f.toCash ? `${f.fromCash > 0 ? `bar ${eur(f.fromCash)}` : 'vom Konto'} → ${f.toCash > 0 ? `bar ${eur(f.toCash)}` : 'vom Konto'}` : '', f.reason].filter(Boolean).join(' · ')
   }).join('; ')
-  const memberLines: DayReportLine[] = settledRows.map((s) => ({ who: s.name, memberId: s.memberId, what: jumpsLabel(s.jumps, s.paidSeats) || (s.extras.length ? 'Zusatzkosten' : 'Sprung'), price: settledPrice(s), how: s.how, cash: s.cash, before: s.before, jumps: s.jumps, paidSeats: s.paidSeats, flight: s.flight, time: s.time, doc: s.doc, extras: s.extras.length ? s.extras : undefined, fix: fixText(s) }))
+  const memberLines: DayReportLine[] = settledRows.map((s) => ({ who: s.name, memberId: s.memberId, what: jumpsLabel(s.jumps, s.paidSeats) || (s.extras.length ? 'Zusatzkosten' : 'Sprung'), price: settledPrice(s), how: s.how, cash: s.cash, card: s.card || undefined, cardJumps: s.cardJumps || undefined, before: s.before, jumps: s.jumps, paidSeats: s.paidSeats, flight: s.flight, time: s.time, doc: s.doc, extras: s.extras.length ? s.extras : undefined, fix: [s.priceFix && `Preis ${eur(s.priceFix.from)} → ${eur(s.price)} (${s.priceFix.reason})`, fixText(s)].filter(Boolean).join('; ') || undefined }))
   const whatOf = (s: Settlement) => [s.loadIds.length > 0 ? jumpsLabel(s.jumps, s.paidSeats) : '', ...s.extras.map((x) => x.name)].filter(Boolean).join(' + ')
   const lines = [...memberLines, ...guestLines]
   const jumpCount = landed.reduce((n, l) => n + l.jumpers.filter((j) => !j.noShow).length, 0)
@@ -202,7 +198,7 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
   const dayMails: DayMail[] = [
     ...missed.map((b, i): DayMail => {
       const l = notFlown[i]
-      return { key: `g-${b.id}`, mailId: l.outcome === 'verschoben' ? 'tandem_postponed' : 'booking_cancelled_contact', who: l.who, to: b.email ?? 'Käufer (keine Adresse)',
+      return { key: `g-${b.id}`, mailId: l.outcome === 'verschoben' ? 'tandem_postponed' : 'no_show', who: l.who, to: b.email ?? 'Käufer (keine Adresse)',
         vars: { Vorname: b.first, Name: fullName(b), Code: [l.what, l.code].filter(Boolean).join(' '), AlterTermin: dmy(day.date), Datum: l.newDate ?? 'noch offen', Link: '[Link zur Terminwahl]' } }
     }),
     ...minusNow.map((m): DayMail => ({ key: `m-${m.id}`, mailId: 'account_minus', who: memberName(m.id), to: `${memberName(m.id)} (Mitglied) · erst beim Festschreiben`, vars: { Vorname: firstName(memberName(m.id)), Name: memberName(m.id), Datum: dmy(day.date), Kontostand: eur(m.balance), Link: '[Link zu Mein Konto]' } })),
@@ -219,6 +215,7 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
       const extras0 = s.fixes[0]?.fromExtras ?? s.extras, cash0 = s.fixes[0]?.fromCash ?? s.cash
       extras0.forEach((x) => out.push({ time: s.time, text: x.name, amount: -x.price }))
       if (cash0 > 0) out.push({ time: s.time, text: 'Bar in die Kassa', amount: cash0, doc: s.doc })
+      if (s.card) out.push({ time: s.time, text: 'Mit Karte bezahlt', amount: s.card })
       s.fixes.forEach((f, i) => {
         const to = s.fixes[i + 1]?.fromExtras ?? s.extras
         extrasDiff(f.fromExtras ?? to, to).forEach((d) => out.push({ time: f.time, text: `Korrektur ${d.name}`, amount: -d.amount }))
@@ -239,6 +236,10 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
       ...kassaToday.map((l) => ({ time: l.time, text: l.who, amount: l.amount, doc: l.doc })),
       ...guestLines.filter((l) => l.how === 'gast').map((l) => ({ text: `Tandem bar: ${l.who}${l.code ? ` · ${l.code}` : ''}`, amount: l.cash })),
     ] },
+    { key: 'karte', title: ledger.accountName(CARD_ID), sub: 'Kartenzahlungen', entries: [
+      ...settle.done.filter((s) => s.card).map((s) => ({ time: s.time, text: `Karte ${s.name}`, amount: s.card! })),
+      ...guestLines.filter((l) => l.how === 'karte').map((l) => ({ text: `Tandem Karte: ${l.who}${l.code ? ` · ${l.code}` : ''}`, amount: l.price })),
+    ] },
     { key: 'bank', title: bank?.name ?? 'Bank', sub: 'Bankkonto · Eingang erwartet', expected: true, entries: guestLines.filter((l) => l.how === 'offen').map((l) => ({ text: `Überweisung ${l.who}${l.code ? ` · ${l.code}` : ''}`, amount: l.price })) },
   ].filter((a) => a.entries.length > 0)
   const askFinish = () => confirm.ask({
@@ -257,8 +258,9 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
     const t = now()
     const extra: DayCashLine[] = []
     // A guest with a ticket or voucher who paid cash: the Kassa line belongs to the ticket, which becomes paid.
-    guestRows.forEach((j, i) => { const g = guestOf(j), l = guestLines[i]; if (l.how === 'gast' && g?.item && g.what && g.code) { ledger.bookCash(payTarget(g.what, g.code, g.item.buyer), priceOf(j), day.date, actor); extra.push({ time: t, who: `Bar eingegangen: ${g.what} ${g.code} (${l.who})`, amount: priceOf(j), doc: g.code }) } })
+    guestRows.forEach((j, i) => { const g = guestOf(j), l = guestLines[i]; if (l.how === 'karte' && g?.item && g.what && g.code) ledger.bookCash(payTarget(g.what, g.code, g.item.buyer), priceOf(j), day.date, actor, 'card'); if (l.how === 'gast' && g?.item && g.what && g.code) { ledger.bookCash(payTarget(g.what, g.code, g.item.buyer), priceOf(j), day.date, actor); extra.push({ time: t, who: `Bar eingegangen: ${g.what} ${g.code} (${l.who})`, amount: priceOf(j), doc: g.code }) } })
     applyGuests()
+    recognise()
     const report = ledger.closeDay({ dayId: day.id, date: day.date, aircraft: day.aircraft, flights, jumps: jumpCount, lines, by: actor, time: t, cashBefore, notFlown, settled: true, cashBookings: [...kassaToday, ...extra] })
     // [Beschlossen] Charged today and in minus afterwards: "Konto im Minus" waits for "Prüfen und festschreiben" (amounts may still change).
     const minus = minusNow.filter((m) => sending(`m-${m.id}`))
@@ -268,6 +270,15 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
     onBooked()
   })
 
+  /** The jump was delivered: the price becomes income, voucher and ticket are used up. Forfeited ones are income of their own kind. */
+  const recognise = () => {
+    guestRows.forEach((j) => { const g = guestOf(j); if (g?.item && g.code) ledger.postSale({ code: g.code, amount: g.item.price, categoryId: 'e-tandem', text: `${g.what} ${g.code} geflogen: ${nameOf(j)}`, date: day.date }) })
+    missed.forEach((b) => { const g = itemOf(b); if (decisionOf(b).outcome === 'nicht_erschienen' && g.item && g.code) ledger.postSale({ code: g.code, amount: g.item.price, categoryId: 'e-verfall', text: `${g.what} ${g.code} nicht erschienen: ${fullName(b)}`, date: day.date }) })
+    const flown = new Set(guestRows.map((j) => guestOf(j)?.code).filter(Boolean))
+    setVouchers((all) => all.map((v) => (flown.has(v.code) ? { ...v, status: 'redeemed', log: [...v.log, newLog(TODAY_ISO, actor, `Eingelöst am Sprungtag ${dmy(day.date)}`)] } : v)))
+    setTickets((all) => all.map((t) => (flown.has(t.code) ? { ...t, status: 'flown', log: [...t.log, newLog(TODAY_ISO, actor, `Geflogen am ${dmy(day.date)}`)] } : t)))
+  }
+
   /** [Entwurf] The decisions for guests who did not fly take effect only now: booking, voucher or ticket, history and mail. */
   const applyGuests = () => {
     if (missed.length === 0) return
@@ -275,14 +286,14 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
     const byCode = new Map(missed.map((b, i) => [itemOf(b).code ?? '', { b, d: decisionOf(b), line: notFlown[i] }]))
     const logs = (what: 'Gutschein' | 'Ticket', x: { b: TandemBooking; d: Decision; line: NotFlownLine }) => [
       newLog(TODAY_ISO, actor, notFlownLog({ what, dayIso: day.date, outcome: x.d.outcome, reason: x.line.reason, kulanz: x.line.kulanz, newDate: x.line.newDate, paid: x.line.paid })),
-      ...(sending(`g-${x.b.id}`) ? [newLog(TODAY_ISO, 'System', x.d.outcome === 'verschoben' ? `Mail „${x.line.newDate ? 'Neuer Termin' : 'Tandem verschoben'}“ an ${x.b.email ?? 'Käufer'} gesendet` : `Mail „Storniert ohne Erstattung“ an ${x.b.email ?? 'Käufer'} gesendet`)] : []),
+      ...(sending(`g-${x.b.id}`) ? [newLog(TODAY_ISO, 'System', x.d.outcome === 'verschoben' ? `Mail „${x.line.newDate ? 'Neuer Termin' : 'Tandem verschoben'}“ an ${x.b.email ?? 'Käufer'} gesendet` : `Mail „Nicht erschienen“ an ${x.b.email ?? 'Käufer'} gesendet`)] : []),
     ]
     setBookings((all) => all.map((b) => {
       if (!ids.has(b.id)) return b
       const d = decisionOf(b)
       if (d.outcome === 'nicht_erschienen') return { ...b, state: 'nicht_erschienen' }
       const [dayId, windowId] = d.slot?.split('|') ?? []
-      return dayId ? { ...b, dayId, windowId, checkin: undefined, masterId: undefined } : { ...b, state: 'verschoben', checkin: undefined }
+      return dayId ? { ...b, dayId, windowId, ...withoutCheckin(b), masterId: undefined } : { ...b, state: 'verschoben', ...withoutCheckin(b) }
     }))
     setLoads((ls) => ls.map((l) => (l.dayId === day.id && l.status !== 'gelandet' ? { ...l, jumpers: l.jumpers.filter((j) => !j.bookingId || !ids.has(j.bookingId)) } : l)))
     setVouchers((all) => all.map((v) => {
@@ -335,9 +346,9 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
                       </span>
                       <ChevronDown size={20} className={clsx('shrink-0 text-muted transition', isOpen && 'rotate-180')} />
                     </button>
-                    {l.status === 'gelandet' && !l.pilotId && <div className="flex w-full shrink-0 @2xl:w-auto"><MemberPicker ariaLabel={`Pilot von Flug ${no}`} className="w-full @2xl:w-64" value="" placeholder="Pilot wählen" onChange={(id) => id && patchLoad(l.id, { pilotId: id })} allow={(m) => memberCan(m.id, 'manifest.flights.pilot')} /></div>}
+                    {l.status === 'gelandet' && !l.pilotId && <div className="flex w-full shrink-0 @2xl:w-auto"><MemberPicker ariaLabel={`Pilot von Flug ${no}`} className="w-full @2xl:w-64" value="" placeholder="Pilot wählen" onChange={(id) => id && patchLoad(l.id, { pilotId: id })} can="manifest.flights.pilot" /></div>}
                     {l.status === 'in_air' && <div className="flex w-full shrink-0 [&>button]:w-full @2xl:w-auto @2xl:[&>button]:w-auto"><Big onClick={() => patchLoad(l.id, { status: 'gelandet' })}>Gelandet</Big></div>}
-                    {(l.status === 'geplant' || l.status === 'boarding') && <div className="flex w-full shrink-0 [&>button]:w-full @2xl:w-auto @2xl:[&>button]:w-auto"><Big onClick={() => strike(l)}>Flug streichen</Big></div>}
+                    {(l.status === 'geplant' || l.status === 'boarding') && <div className="flex w-full shrink-0 [&>button]:w-full @2xl:w-auto @2xl:[&>button]:w-auto"><Big onClick={() => setStriking(l)}>Flug streichen</Big></div>}
                   </div>
                   {isOpen && (
                     <div className="space-y-2 border-t border-line bg-slate-50/70 px-4 py-3 @2xl:px-5">
@@ -366,7 +377,7 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
                         <div className="flex flex-col gap-2 pt-1 @md:flex-row @md:items-center @md:justify-between">
                           <span className="flex items-center gap-3 text-sm text-muted">{full ? `Voll (${cap} Plätze)` : 'Springer fehlt?'}<LoadEditLink day={day} load={l} /></span>
                           <MemberPicker ariaLabel={`Springer auf Flug ${no} nachtragen`} className="w-full @md:w-64" value="" placeholder="Nachtragen" disabled={full}
-                            onChange={(id) => id && addTo(l, id)} allow={(m) => memberCan(m.id, 'manifest.jumps.sport') && !l.jumpers.some((j) => j.memberId === m.id)}
+                            onChange={(id) => id && addTo(l, id)} can="manifest.jumps.sport" allow={(m) => !l.jumpers.some((j) => j.memberId === m.id)}
                             rank={(m) => (checkedIn.includes(m.id) ? 0 : 1)} rankHint="Am Platz zuerst" info={(m) => (checkedIn.includes(m.id) ? 'am Platz' : undefined)} />
                         </div>
                       )}
@@ -500,7 +511,7 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
               {settledRows.map((s) => (
                 <Item key={s.id} title={s.name} amount={eur(settledPrice(s))}
                   sub={[whatOf(s), s.flight].filter(Boolean).join(' · ')}
-                  foot={<div className="text-sm text-muted">{payLabel(settledPrice(s), s.cash)} · {s.time}{s.fixes.length > 0 && <> · korrigiert{fixText(s) ? `: ${fixText(s)}` : ''}</>}</div>}>
+                  foot={<div className="text-sm text-muted">{payLabel(settledPrice(s), s.cash, s.card)}{s.cardJumps ? ` · ${s.cardJumps} von der Sprungkarte` : ''}{s.priceFix ? ` · Preis angepasst: ${s.priceFix.reason}` : ''} · {s.time}{s.fixes.length > 0 && <> · korrigiert{fixText(s) ? `: ${fixText(s)}` : ''}</>}</div>}>
                   <Big onClick={() => setFixFor(s)}>Korrigieren</Big>
                 </Item>
               ))}
@@ -513,7 +524,7 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
                 const state = guestState(j), g = guestOf(j), b = bookingOf(j), how = guestHow(j)
                 if (noTicket(j) && b) return (
                   <Item key={j.id} tone="warn" icon={<Ticket size={18} />} title={nameOf(j)} amount={eur(j.price)} sub={['Kein Ticket', flightsOf(j.id)].filter(Boolean).join(' · ')}>
-                    <Big variant="primary" onClick={() => setTicketFor(b.id)}>Ticket anlegen</Big>
+                    <Big variant="primary" onClick={() => setTicketFor(b.id)}>Ticket verkaufen</Big>
                   </Item>
                 )
                 return (
@@ -521,7 +532,7 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
                     foot={(state === 'offen' || state === 'nachweis') && g?.item && b ? <button onClick={() => setPayFor(b.id)} className="min-h-11 text-sm font-medium text-brand">Überweisung ist da? Zahlung klären</button> : undefined}>
                     {state === 'bezahlt'
                       ? <span className="inline-flex h-12 items-center gap-2 rounded-xl bg-ok-soft px-4 text-sm font-medium text-ok"><Check size={16} /> {HOW_WORDS[how]}</span>
-                      : <Choice<GuestChoice> label={`Bezahlung ${nameOf(j)}`} value={choiceOf(j)} onChange={(v) => setGuestChoice((p) => ({ ...p, [j.id]: v }))} options={[{ value: 'bar', label: 'bar' }, { value: 'offen', label: 'Überweisung offen' }]} />}
+                      : <Choice<GuestChoice> label={`Bezahlung ${nameOf(j)}`} value={choiceOf(j)} onChange={(v) => setGuestChoice((p) => ({ ...p, [j.id]: v }))} options={[{ value: 'bar', label: 'bar' }, { value: 'karte', label: 'Karte' }, { value: 'offen', label: 'Überweisung offen' }]} />}
                   </Item>
                 )
               })}
@@ -568,8 +579,9 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
               {sum.guests.map((l, i) => (
                 <Sentence key={i} amount={eur(l.price)}>
                   <b className="font-medium">{l.who}</b>{' '}
-                  {l.how === 'voucher' ? <>löst Voucher <span className="font-mono">{l.code}</span> ein</>
+                  {l.how === 'voucher' ? <>löst Gutschein <span className="font-mono">{l.code}</span> ein</>
                     : l.how === 'gast' ? <>zahlt {l.code && <>Ticket <span className="font-mono">{l.code}</span> </>}<Tag tone="ok">bar</Tag></>
+                    : l.how === 'karte' ? <>zahlt <Tag tone="ok">mit Karte</Tag></>
                     : l.how === 'offen' ? <><Tag tone="warn">Überweisung offen</Tag></>
                     : <>hat {HOW_WORDS[l.how]}</>}
                 </Sentence>
@@ -615,6 +627,7 @@ export default function Closing({ day, flights, jumped, onBack, onBooked }: { da
       {dialog === 'beleg' && done && <DayReportDrawer report={done} onClose={() => setDialog(null)} />}
       {dialog === 'zaehlen' && <CashCountDialog accountId={CASH_ID} onClose={() => setDialog(null)} />}
       {ticketFor && bookings.find((x) => x.id === ticketFor) && <QuickTicket booking={bookings.find((x) => x.id === ticketFor)!} onClose={() => setTicketFor(null)} />}
+      {striking && <StrikeDrawer day={day} load={striking} onClose={() => setStriking(null)} />}
       {payFor && bookings.find((x) => x.id === payFor) && <GuestPayDrawer booking={bookings.find((x) => x.id === payFor)!} onClose={() => setPayFor(null)} />}
       {settleFor && <SettleSheet day={day} memberId={settleFor.id} extrasOnly={settleFor.extrasOnly} checkout={false} onClose={() => setSettleFor(null)} />}
       {confirm.dialog}

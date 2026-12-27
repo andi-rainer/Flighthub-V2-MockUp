@@ -2,16 +2,17 @@ import { useSyncExternalStore } from 'react'
 import type { DayReport } from '../finance/cashDocs'
 
 /**
- * [Entwurf] The check of a closed Sprungtag. Everyone with manifest rights may close a day; afterwards it waits for the check by the treasurer
- * or the chairman (`manifest.close.confirm`). They correct what is wrong themselves (a member's amount, with a reason) and lock it
+ * [Entwurf] The check of a closed Sprungtag. Everyone with manifest rights may close a day; afterwards it waits for the check by whoever
+ * holds `manifest.close.confirm`, also someone who worked on that day. They correct what is wrong themselves (the amount of a member or a guest, or the cash, with a reason) and lock it
  * ("Prüfen und festschreiben"). There is no way back to the manifest. Prototype state only, kept beside the report.
  */
 export interface DayStamp { by: string; /** ISO */ at: string; time: string }
-/** A member's amount corrected by the checker. */
-export interface DayCorrection extends DayStamp { who: string; memberId: string; from: number; to: number; reason: string }
+/** An amount corrected by the checker: a member, a guest or the cash of the day. */
+export interface DayCorrection extends DayStamp { who: string; memberId?: string; kind: 'mitglied' | 'gast' | 'bar'; from: number; to: number; reason: string }
 export interface DayReview {
   /** Checked and locked. */ check?: DayStamp
   /** Corrections by the checker before locking: each one is booked as the difference on the member's Betriebskonto. */ corrections?: DayCorrection[]
+  /** The cash went to the bank. */ handover?: DayStamp & { amount: number; account: string }
   /** Members chosen at closing for the mail "Konto im Minus"; it goes out only at "Prüfen und festschreiben", with the balance then. */ minusQueued?: string[]
 }
 export type DayCheckState = 'pruefung' | 'fest'
@@ -42,6 +43,7 @@ export function useDayCheck() {
     },
     /** Closings waiting for the check, oldest day first. */
     open: (reports: DayReport[]) => reports.filter((r) => checkStateOf(s.reviews[r.id]) === 'pruefung').sort((a, b) => a.date.localeCompare(b.date)),
+    handOver: (reportId: string, h: NonNullable<DayReview['handover']>) => patch(reportId, { handover: h }),
     confirm: (reportId: string, stamp: DayStamp) => patch(reportId, { check: stamp }),
     correct: (reportId: string, c: DayCorrection) => patch(reportId, { corrections: [...(state.reviews[reportId]?.corrections ?? []), c] }),
     /** At closing: remember who gets "Konto im Minus" once the day is locked. */

@@ -281,8 +281,8 @@ export function ConfirmDelete({ what, onConfirm, blocked }: { what: string; onCo
  * [Entwurf] Confirmation of an action that is not easily undone (a booking, removing someone from a flown load, closing a day). A small
  * centred dialog: what happens in one sentence, optional lines (amounts, who), "Abbrechen" and the action. Big buttons for the tablet.
  */
-export function ConfirmDialog({ open, title, lines, confirm, onConfirm, onCancel, danger }: {
-  open: boolean; title: string; lines?: ReactNode[]; confirm: string; onConfirm: () => void; onCancel: () => void; danger?: boolean
+export function ConfirmDialog({ open, title, lines, confirm, onConfirm, onCancel, danger, disabled }: {
+  open: boolean; title: string; lines?: ReactNode[]; confirm: string; onConfirm: () => void; onCancel: () => void; danger?: boolean; disabled?: boolean
 }) {
   if (!open) return null
   return (
@@ -292,7 +292,7 @@ export function ConfirmDialog({ open, title, lines, confirm, onConfirm, onCancel
         {lines && lines.length > 0 && <ul className="mt-3 space-y-1 text-sm text-ink">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <Button size="lg" onClick={onCancel}>Abbrechen</Button>
-          <Button size="lg" variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirm}</Button>
+          <Button size="lg" variant={danger ? 'danger' : 'primary'} disabled={disabled} onClick={onConfirm}>{confirm}</Button>
         </div>
       </div>
     </div>

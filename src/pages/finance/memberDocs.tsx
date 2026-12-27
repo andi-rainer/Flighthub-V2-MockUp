@@ -8,6 +8,7 @@ import { TODAY_ISO, useApp } from '../../state'
 import { useSession } from '../../session/session'
 import { ActionPanel, Badge, Button, Drawer, field, Segmented } from '../../ui'
 import LetterHead, { LetterFoot } from '../members/LetterHead'
+import { cashLack } from './parts'
 import { dmOf, payoutOrderOf, type Entry, type Ledger } from './ledger'
 
 /**
@@ -37,13 +38,14 @@ const PREFIX: Record<MoneyDocKind, string> = { einzahlung: 'EZ', quittung: 'QU',
 export interface Interim { no: string; memberId: string; /** ISO */ date: string; time: string; /** The charges it covers (`chargeKey`). */ keys: string[]; total: number; by: string }
 
 interface Store { defaultCap: number; caps: Record<string, number>; docs: MoneyDoc[]; seq: number; interims: Interim[]; interimSeq: number }
-let store: Store = { defaultCap: 2000, caps: { m2: 3000 }, docs: [], seq: 120, interims: [], interimSeq: 0 }
+let store: Store = { defaultCap: 0, caps: {}, docs: [], seq: 120, interims: [], interimSeq: 0 }
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 const set = (p: Partial<Store>) => { store = { ...store, ...p }; listeners.forEach((l) => l()) }
 
 export const useMoneyDocs = () => useSyncExternalStore(subscribe, () => store)
-export const capOf = (memberId: string, s: Store = store) => s.caps[memberId] ?? s.defaultCap
+/** 0: no limit (the default). */
+export const capOf = (memberId: string, s: Store = store) => (s.caps[memberId] ?? s.defaultCap) || Infinity
 export const setCaps = (defaultCap: number, caps: Record<string, number>) => set({ defaultCap, caps })
 export const addMoneyDoc = (d: Omit<MoneyDoc, 'no'>): MoneyDoc => {
   const doc = { ...d, no: `${PREFIX[d.kind]}-2026-${String(store.seq + 1).padStart(4, '0')}` }
@@ -230,7 +232,8 @@ export function PayoutPanel({ member, ledger, onDone }: { member: Member; ledger
   const [reason, setReason] = useState('')
   const [sure, setSure] = useState(false)
   const value = Math.round((Number(amount.replace(',', '.')) || 0) * 100) / 100
-  const ok = value > 0 && value <= free && !!via && reason.trim() !== '' && sure && (via === 'kassa' || iban.trim() !== '')
+  const lack = via === 'kassa' ? cashLack(ledger, CASH_ID, value) : null
+  const ok = !lack && value > 0 && value <= free && !!via && reason.trim() !== '' && sure && (via === 'kassa' || iban.trim() !== '')
   const by = members.find((m) => m.id === persona.memberId)?.name ?? ''
   const pay = () => guarded('billing.accounts.manage', () => {
     // A transfer is only an order: the treasurer sends it in online banking, the bank line books it and makes the Auszahlungsbeleg.
@@ -245,7 +248,7 @@ export function PayoutPanel({ member, ledger, onDone }: { member: Member; ledger
         {value > free && <p className="text-xs text-bad">Höchstens {eur(free)}{free < balance && ` (${eur(balance - free)} sind schon angewiesen)`}.</p>}
         <Segmented<'' | 'bank' | 'kassa'> value={via} onChange={setVia} options={[{ value: 'bank', label: 'Überweisung' }, { value: 'kassa', label: 'Bar aus der Kassa' }]} />
         {via === 'bank' && <label className="block font-medium">IBAN des Mitglieds<input value={iban} onChange={(e) => setIban(e.target.value)} className={clsx(field, 'mt-1 w-full tabular-nums')} /></label>}
-        {via === 'kassa' && <p className="text-xs text-muted">Kassa {eur(ledger.cash)} → <b className="text-ink">{eur(ledger.cash - value)}</b></p>}
+        {lack ? <p className="text-xs text-bad">{lack}</p> : via === 'kassa' && <p className="text-xs text-muted">Kassa {eur(ledger.cash)} → <b className="text-ink">{eur(ledger.cash - value)}</b></p>}
         <label className="block font-medium">Grund<input value={reason} onChange={(e) => setReason(e.target.value)} className={clsx(field, 'mt-1 w-full')} /></label>
         <div className="flex justify-between text-xs text-muted"><span>{via === 'bank' ? 'Stand nach der Abbuchung' : `Stand ${eur(balance)} → danach`}</span><b className="tabular-nums text-ink">{eur(balance - value)}</b></div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> Auszahlung an {member.name} bestätigen</label>
@@ -278,7 +281,7 @@ export function CapSettings({ value, onChange }: { value: { cap: string; caps: {
   const patch = (i: number, p: Partial<{ memberId: string; amount: string }>) => onChange({ ...value, caps: value.caps.map((c, k) => (k === i ? { ...c, ...p } : c)) })
   return (
     <div className="space-y-2">
-      <label className="block text-sm font-medium">Obergrenze Guthaben (€)<input inputMode="decimal" value={value.cap} onChange={(e) => onChange({ ...value, cap: e.target.value })} className={clsx(field, 'mt-1 block w-full tabular-nums sm:w-48')} /></label>
+      <label className="block text-sm font-medium">Obergrenze Guthaben (€)<input inputMode="decimal" placeholder="keine" value={value.cap} onChange={(e) => onChange({ ...value, cap: e.target.value })} className={clsx(field, 'mt-1 block w-full tabular-nums sm:w-48')} /></label>
       {value.caps.length > 0 && (
         <div className="divide-y divide-line rounded-lg border border-line">
           {value.caps.map((c, i) => (

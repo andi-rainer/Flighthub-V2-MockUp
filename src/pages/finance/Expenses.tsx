@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AUSLAGE_ID, eur, members, type BankLine } from '../../data'
+import { AUSLAGE_ID, CASH_ID, eur, members, type BankLine } from '../../data'
 import MemberPicker from '../../MemberPicker'
 import { useApp } from '../../state'
 import { useSession } from '../../session/session'
@@ -12,8 +12,8 @@ import { captureOf, captureProblem, EMPTY_CAPTURE, ReceiptCapture, toNewReceipt,
 import { useDetail } from './Details'
 import { ExpenseDrawer } from './Expense'
 import { edgeOf, GapsText } from './Journal'
-import { type ExpenseRequest, type Ledger } from './ledger'
-import { openReceiptFile, perLiter } from './parts'
+import { type ExpenseRequest, type Ledger, type RefundWay } from './ledger'
+import { cashLack, openReceiptFile, perLiter } from './parts'
 import { OwnReceiptDoc } from './ReceiptDialogs'
 import { gapsOf, receiptsOf } from './status'
 
@@ -34,7 +34,8 @@ export default function Auslagen({ ledger, line }: { ledger: Ledger; line?: stri
   const { can } = useApp()
   const mayReview = can('billing.bank.manage')
   const [params, setParams] = useSearchParams()
-  const pending = ledger.expenses.filter((x) => x.status === 'offen')
+  // What waits for an answer of the member stays in the list, after everything the treasurer can decide now.
+  const pending = ledger.expenses.filter((x) => x.status === 'offen' || x.status === 'rueckfrage').sort((a, b) => a.status.localeCompare(b.status))
   const turnedDown = ledger.expenses.filter((x) => x.status === 'abgelehnt')
   const booked = ledger.lines.filter((l) => l.accountId === AUSLAGE_ID).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
   const view = (params.get('ansicht') as View) || (pending.length ? 'pruefung' : 'gebucht')
@@ -59,7 +60,7 @@ export default function Auslagen({ ledger, line }: { ledger: Ledger; line?: stri
           { value: 'gebucht', label: `Gebucht (${booked.length})` },
           ...(turnedDown.length ? [{ value: 'abgelehnt' as View, label: `Abgelehnt (${turnedDown.length})` }] : []),
         ]} />
-        <Button onClick={() => setCreating(true)}>Auslage erfassen</Button>
+        {mayReview && <Button onClick={() => setCreating(true)}>Auslage erfassen</Button>}
       </div>
 
       <Card className="overflow-hidden">
@@ -76,7 +77,7 @@ export default function Auslagen({ ledger, line }: { ledger: Ledger; line?: stri
             return (
               <div key={l.id} role="button" tabIndex={0} onClick={() => show({ line: l.id })} onKeyDown={(e) => e.key === 'Enter' && show({ line: l.id })} className={clsx('grid cursor-pointer gap-x-3 gap-y-1 px-3 py-2 text-sm hover:bg-slate-50 md:items-center', COLS, edgeOf(gapsOf(l, ledger), locked))}>
                 <div className="text-xs text-muted">{dmy(l.date)}</div>
-                <div className="truncate font-medium">{t?.kind === 'auslage' ? nameOf(t.memberId) : '?'}</div>
+                <div className="truncate font-medium">{t?.kind === 'auslage' ? nameOf(t.memberId) : '?'}{ledger.cancelled[l.id] && <span className="ml-1.5"><Badge tone="neutral">Storniert</Badge></span>}</div>
                 <div className="truncate">{whatOf(l)}</div>
                 <div className="flex min-w-0 flex-wrap gap-1">
                   {rs.map((r) => <button key={r.id} onClick={(e) => { e.stopPropagation(); show({ invoice: r.id }) }} className={clsx(chip, 'bg-ok-soft text-ok')}>{r.supplier}{r.number ? ` ${r.number}` : ''}</button>)}
@@ -89,7 +90,7 @@ export default function Auslagen({ ledger, line }: { ledger: Ledger; line?: stri
             )
           }) : reqPaging.rows.map((x) => {
             const r = ledger.receipts.find((y) => y.id === x.receiptId)
-            const pendingRow = x.status === 'offen'
+            const pendingRow = x.status === 'offen' || x.status === 'rueckfrage'
             const canOpen = pendingRow && mayReview
             return (
               <div key={x.id} role={canOpen ? 'button' : undefined} tabIndex={canOpen ? 0 : undefined} onClick={canOpen ? () => setOpen(x) : undefined} onKeyDown={canOpen ? (e) => e.key === 'Enter' && setOpen(x) : undefined}
@@ -103,7 +104,7 @@ export default function Auslagen({ ledger, line }: { ledger: Ledger; line?: stri
                 </div>
                 <div className="truncate text-muted">{pendingRow ? (x.suggested ? `Vorschlag: ${ledger.costCenters.find((c) => c.id === x.suggested!.costCenterId)?.name ?? '?'}` : 'bei der Prüfung') : x.rejectReason}</div>
                 <div className="font-semibold tabular-nums md:text-right">{eur(amountOf(x))}</div>
-                <div>{pendingRow ? (mayReview ? <Button onClick={(e) => { e.stopPropagation(); setOpen(x) }}>Prüfen</Button> : <span className="text-xs font-medium text-amber-900">Wartet auf Prüfung</span>) : <span className="text-xs text-muted">Abgelehnt{x.decidedBy ? ` von ${x.decidedBy}` : ''}</span>}</div>
+                <div>{x.status === 'rueckfrage' ? <span className="text-xs text-muted" title={x.question}>Wartet auf Antwort</span> : pendingRow ? (mayReview ? <Button onClick={(e) => { e.stopPropagation(); setOpen(x) }}>Prüfen</Button> : <span className="text-xs font-medium text-amber-900">Wartet auf Prüfung</span>) : <span className="text-xs text-muted">Abgelehnt{x.decidedBy ? ` von ${x.decidedBy}` : ''}</span>}</div>
               </div>
             )
           })}
@@ -140,26 +141,29 @@ function Review({ request: x, ledger, onClose }: { request: ExpenseRequest; ledg
   const cats = ledger.categories.filter((c) => !c.archived && !c.internal && c.type === 'Kosten')
   const [cc, setCc] = useState(x.suggested?.costCenterId ?? '')
   const [cat, setCat] = useState(x.suggested?.categoryId ?? '')
-  const [rejecting, setRejecting] = useState(false)
+  const [via, setVia] = useState<RefundWay>(hasAccount(x.memberId) ? 'konto' : 'bank')
+  const [rejecting, setRejecting] = useState<false | 'nein' | 'frage'>(false)
   const [why, setWhy] = useState('')
   const fuel = cat === 'k-fuel'
-  const problem = (own ? null : captureProblem(cap, fuel)) ?? (!member ? 'Mitglied wählen.' : !cc || !cat ? 'Kostenstelle und Kostenart wählen.' : null)
   const total = own ? own.doc.amount : Number(cap.total.replace(',', '.')) || 0
+  const problem = (via === 'bar' ? cashLack(ledger, CASH_ID, total) : null) ?? (own ? null : captureProblem(cap, fuel)) ?? (!member ? 'Mitglied wählen.' : !cc || !cat ? 'Kostenstelle und Kostenart wählen.' : null)
   const receipt = own ? { file: own.doc.file, supplier: own.doc.payee, number: '', date: own.doc.date, amount: own.doc.amount } : toNewReceipt(cap, fuel, { source: r?.source })
-  const approve = () => { guarded('billing.bank.manage', () => ledger.approveExpense(x.id, { memberId: member, receipt, splits: [{ costCenterId: cc, categoryId: cat, percent: 100 }], text, countersign }, actor)); onClose() }
+  const approve = () => { guarded('billing.bank.manage', () => ledger.approveExpense(x.id, { memberId: member, receipt, splits: [{ costCenterId: cc, categoryId: cat, percent: 100 }], text, countersign }, actor, via)); onClose() }
   const reject = () => { guarded('billing.bank.manage', () => ledger.rejectExpense(x.id, why.trim(), actor)); onClose() }
   return (
     <Drawer open title={`Auslage von ${nameOf(x.memberId)}`} onClose={onClose}
       footer={rejecting
-        ? <div className="flex gap-2"><Button onClick={() => setRejecting(false)}>Zurück</Button><Button variant="danger" className="flex-1" disabled={!why.trim()} onClick={reject}>Ablehnen</Button></div>
-        : <div className="flex gap-2"><Button onClick={() => setRejecting(true)}>Ablehnen</Button><Button variant="primary" size="lg" className="flex-1" disabled={!!problem} onClick={approve}>{problem ? 'Gutschreiben' : `${countersign ? 'Gegenzeichnen und ' : ''}${eur(total)} gutschreiben`}</Button></div>}>
+        ? <div className="flex gap-2"><Button onClick={() => setRejecting(false)}>Zurück</Button>{rejecting === 'frage' ? <Button variant="primary" className="flex-1" disabled={!why.trim()} onClick={() => { guarded('billing.bank.manage', () => ledger.askExpense(x.id, why.trim(), actor)); onClose() }}>Rückfrage senden</Button> : <Button variant="danger" className="flex-1" disabled={!why.trim()} onClick={reject}>Ablehnen</Button>}</div>
+        : <div className="flex gap-2"><Button onClick={() => setRejecting('nein')}>Ablehnen</Button><Button onClick={() => setRejecting('frage')}>Rückfrage</Button><Button variant="primary" size="lg" className="flex-1" disabled={!!problem} onClick={approve}>{problem ? 'Gutschreiben' : `${countersign ? 'Gegenzeichnen und ' : ''}${eur(total)} ${via === 'konto' ? 'gutschreiben' : via === 'bar' ? 'bar auszahlen' : 'überweisen'}`}</Button></div>}>
       <div className="space-y-4 text-sm">
         <div className="rounded-xl bg-slate-50 p-3"><div className="font-medium">{x.description}</div><div className="text-xs text-muted">{dmy(x.submitted)} · {x.origin}{r && <> · <button onClick={() => openReceiptFile(r.name)} className="text-brand hover:underline">{r.name}</button></>}</div></div>
         {rejecting ? (
-          <Field label="Grund für die Ablehnung (das Mitglied sieht ihn)"><input autoFocus aria-label="Grund" value={why} onChange={(e) => setWhy(e.target.value)} className={`${field} h-11 w-full`} /></Field>
+          <Field label={rejecting === 'frage' ? 'Frage an das Mitglied' : 'Grund für die Ablehnung (das Mitglied sieht ihn)'}><input autoFocus aria-label="Grund" value={why} onChange={(e) => setWhy(e.target.value)} className={`${field} h-11 w-full`} /></Field>
         ) : (
           <>
-            <div className="block">Gutschrift für
+            {x.answer && <div className="rounded-lg border border-line px-3 py-2"><div className="text-xs text-muted">{x.question}</div>{x.answer}</div>}
+            <div><div className="mb-1">Erstattung</div><Segmented<RefundWay> value={via} onChange={setVia} options={[...(hasAccount(member) ? [{ value: 'konto' as const, label: 'Betriebskonto' }] : []), { value: 'bar', label: 'Bar' }, { value: 'bank', label: 'Überweisung' }]} /></div>
+            <div className="block">Erstattung an
               <MemberPicker ariaLabel="Mitglied" className="mt-1" value={member || undefined} allow={(m) => hasAccount(m.id)} onChange={(id) => setMember(id ?? '')} />
               {member !== x.memberId && member && <p className="mt-1 text-xs text-warn">Eingereicht von {nameOf(x.memberId)}. Die Gutschrift geht an {nameOf(member)}.</p>}
             </div>
@@ -169,7 +173,7 @@ function Review({ request: x, ledger, onClose }: { request: ExpenseRequest; ledg
               <Field label="Kostenstelle"><select aria-label="Kostenstelle" value={cc} onChange={(e) => setCc(e.target.value)} className={`${field} w-full`}><option value="">Bitte wählen</option>{ccs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
               <Field label="Kostenart"><select aria-label="Kostenart" value={cat} onChange={(e) => setCat(e.target.value)} className={`${field} w-full`}><option value="">Bitte wählen</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
             </div>
-            {problem && cap.total && <p className="text-warn">{problem}</p>}
+            {problem && (cap.total || own) && <p className="text-warn">{problem}</p>}
           </>
         )}
       </div>

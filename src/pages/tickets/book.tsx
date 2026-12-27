@@ -35,7 +35,7 @@ export function SlotPicker({ value, onChange, maxIso, selfId }: { value: Slot; o
       <Field label="Zeitfenster">
         <select aria-label="Zeitfenster" value={value.windowId} disabled={!day} onChange={(e) => onChange({ ...value, windowId: e.target.value })} className={`${field} w-full`}>
           <option value="">Fenster wählen</option>
-          {day?.windows.map((w) => <option key={w.id} value={w.id} disabled={free(w.id, w.capacity) <= 0}>{windowLabel(w)} · {Math.max(0, free(w.id, w.capacity))} frei</option>)}
+          {day?.windows.filter((w) => w.open).map((w) => <option key={w.id} value={w.id} disabled={free(w.id, w.capacity) <= 0}>{windowLabel(w)} · {Math.max(0, free(w.id, w.capacity))} frei</option>)}
         </select>
       </Field>
     </div>

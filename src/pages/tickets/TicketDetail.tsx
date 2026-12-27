@@ -4,10 +4,10 @@ import { eur } from '../../data'
 import { useSession } from '../../session/session'
 import { TODAY_ISO, useApp } from '../../state'
 import { Badge, Button, Row, Section } from '../../ui'
-import { dayName, windowLabel } from '../manifest/data'
+import { dayName, dmy, windowLabel } from '../manifest/data'
 import { NO_SLOT, SlotPicker, useManifestSync, type Slot } from './book'
-import { fullName, PAY_NAME, refundOpen, TICKET_STATUS, type Ticket } from './data'
-import { NEW_PAY, payConfirm, PaymentFields, payReady, useBookPayment, type PayChoice } from './pay'
+import { fullName, openAmount, PAY_NAME, refundOpen, TICKET_STATUS, type Ticket } from './data'
+import { NEW_PAY, payConfirm, PaymentFields, payReady, useBookPayment, useCashOut, type PayChoice } from './pay'
 import { payTarget } from './payments'
 import { ActionPanel, DetailShell, Field, field, newLog, ReasonField, useActor } from './parts'
 
@@ -38,7 +38,7 @@ export default function TicketDetail({ code, initial, onClose }: { code: string;
   })
   const comment = (text: string) => guarded(perm, () => setTickets((all) => all.map((x) => (x.code === t.code ? { ...x, log: [...x.log, newLog(TODAY_ISO, actor, text, 'comment')] } : x))))
   /** The money goes into Finanzen first; Finanzen reports back to the ticket (paid or refunded, history). */
-  const money = (c: PayChoice, dir: 'in' | 'out') => guarded(perm, () => { book(payTarget('Ticket', t.code, t.buyer), t.price, c, actor, dir); setNotice(dir === 'in' ? 'Die Zahlung ist in Finanzen gebucht.' : 'Die Erstattung ist in Finanzen gebucht.'); setAct(null) })
+  const money = (c: PayChoice, dir: 'in' | 'out') => guarded(perm, () => { book(payTarget('Ticket', t.code, t.buyer), dir === 'in' ? openAmount(t) : t.price, c, actor, dir); setNotice(dir === 'in' ? 'Die Zahlung ist gebucht, die Rechnung ist gesendet.' : 'Die Erstattung ist gebucht, die Gutschrift ist gesendet.'); setAct(null) })
   const open = (a: TicketAction) => () => { setNotice(null); setAct(a) }
 
   const actions = manage && (
@@ -48,7 +48,7 @@ export default function TicketDetail({ code, initial, onClose }: { code: string;
       {refundOpen(t) && <Button variant="primary" onClick={open('refund')}>Erstattung erfassen</Button>}
       <Button onClick={open('mail')}>PDF senden</Button>
       {booked && ahead && <Button variant="danger" className="ml-auto" onClick={open('cancel')}>Stornieren</Button>}
-      {t.status === 'cancelled' && ahead && <Button onClick={() => { if (booking) sync.reinstate(booking.id); update({ status: t.statusBeforeCancel ?? 'booked', cancelReason: undefined, statusBeforeCancel: undefined }, 'Storno zurückgenommen', 'Das Ticket ist wieder gebucht.') }}>Storno zurücknehmen</Button>}
+      {t.status === 'cancelled' && !t.refunded && ahead && <Button onClick={() => { if (booking) sync.reinstate(booking.id); update({ status: t.statusBeforeCancel ?? 'booked', cancelReason: undefined, statusBeforeCancel: undefined }, 'Storno zurückgenommen', 'Das Ticket ist wieder gebucht.') }}>Storno zurücknehmen</Button>}
     </>
   )
 
@@ -66,7 +66,8 @@ export default function TicketDetail({ code, initial, onClose }: { code: string;
         <Section title="Ticket">
           <Row label="Art">{type?.name}</Row>
           <Row label="Gebucht am">{t.bought.split('-').reverse().join('.')} · {t.source}</Row>
-          <Row label="Bezahlt"><span className="flex flex-wrap items-center justify-end gap-2">{eur(t.price)} · {t.paid ? `${PAY_NAME[t.pay]}${t.paidOn ? ` am ${t.paidOn.split('-').reverse().join('.')}` : ''}` : t.proof ? `noch offen · Bestätigung geprüft von ${t.proof.by} am ${t.proof.at.split('-').reverse().join('.')}${t.proof.note ? ` (${t.proof.note})` : ''}` : 'noch offen'}{t.payLineId && <Link to="/finanzen?tab=bank" className="font-medium text-brand hover:underline">In Finanzen</Link>}</span></Row>
+          <Row label="Preis">{eur(t.price)}</Row>
+          <Row label="Bezahlt">{t.paid ? `${PAY_NAME[t.pay]}${t.paidOn ? ` am ${dmy(t.paidOn)}` : ''}` : t.received ? `${eur(t.received)}, offen ${eur(openAmount(t))}` : t.proof ? `noch offen, Bestätigung geprüft von ${t.proof.by} am ${dmy(t.proof.at)}${t.proof.note ? ` (${t.proof.note})` : ''}` : 'noch offen'}</Row>
           <Row label="Ertrag">{t.status === 'flown' ? 'Beim Sprung verbucht' : t.status === 'cancelled' ? (t.refunded ? 'Keiner, erstattet' : 'Keiner') : t.status === 'noshow' ? 'Verbucht, Ticket verfallen' : `Noch nicht verbucht, Verbindlichkeit ${eur(t.price)}`}</Row>
         </Section>
         <Section title="Termin und Gast">
@@ -105,10 +106,12 @@ function MovePanel({ t, onDone, onCancel }: { t: Ticket; onDone: (slot: Slot, re
 /** Money for a ticket: the payment (in) or the refund (out). It is booked in Finanzen, the amount is part of the confirm button. */
 function MoneyPanel({ t, dir, onDone, onCancel }: { t: Ticket; dir: 'in' | 'out'; onDone: (c: PayChoice) => void; onCancel: () => void }) {
   const [c, setC] = useState<PayChoice>(NEW_PAY)
+  const amount = dir === 'in' ? openAmount(t) : t.price
+  const cashOk = useCashOut(c, amount, dir)
   return (
-    <ActionPanel title={dir === 'in' ? 'Zahlung erfassen' : 'Erstattung erfassen'} confirm={payConfirm(c, t.price, dir)} disabled={!payReady(c)} onConfirm={() => onDone(c)} onCancel={onCancel}>
+    <ActionPanel title={dir === 'in' ? 'Zahlung erfassen' : 'Erstattung erfassen'} confirm={payConfirm(c, amount, dir)} disabled={!payReady(c, amount) || !cashOk} onConfirm={() => onDone(c)} onCancel={onCancel}>
       {dir === 'out' && <div className="text-sm">{eur(t.price)} gehen zurück an {fullName(t.buyer)}.</div>}
-      <PaymentFields value={c} onChange={setC} amount={t.price} dir={dir} hint={t.code} />
+      <PaymentFields value={c} onChange={setC} amount={amount} dir={dir} allowPart={dir === 'in'} hint={t.code} what={`Ticket ${t.code}`} />
     </ActionPanel>
   )
 }

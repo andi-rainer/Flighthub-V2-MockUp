@@ -49,7 +49,6 @@ Je Verein: AFP ein/aus, Unterschrift und PDF ein/aus (ohne beides genügt für d
 
 ## Stand Mock-up
 
-- Eine Änderung nach der Freigabe erzeugt keinen neuen AFP. Alternate lässt 0 Minuten zu. Betanken geht im AFP auch nach dem Flug.
-- Fehlen die Daten für Masse und Schwerpunkt, geht die Freigabe noch trotz zu geringer Endurance.
-- Preise werden bei den Betriebsarten gepflegt, beim Flugzeug nur angezeigt; kein Startdatum in der Zukunft; Löschen statt Archivieren.
-- Offline, Echtzeit und die Erinnerungsmail fehlen.
+- Der AFP braucht eine Verbindung; Offline fehlt.
+- Das PDF ist eine Druckansicht und wird nicht unveränderlich abgelegt.
+- Erinnerungsmail und PDF per Mail sind einstellbar, gesendet wird nichts.

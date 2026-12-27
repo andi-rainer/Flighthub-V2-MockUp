@@ -9,7 +9,7 @@ import { effectiveStatus, fmt, STATUS, toneText } from './aircraft/parts'
 /** All aircraft at a glance: state, what is due next, and the quick ways to the tools. Reserving happens in the calendar. */
 export default function Aircraft() {
   const nav = useNavigate()
-  const { aircraftData, can } = useApp()
+  const { aircraftData, can, aircraftRules } = useApp()
   return (
     <>
       <PageHeader title="Flugzeuge" actions={can('aircraft.create') && <Button variant="primary">Flugzeug hinzufügen</Button>} />
@@ -17,7 +17,7 @@ export default function Aircraft() {
         {aircraft.map((a) => {
           const d = aircraftData[a.id]
           const s = STATUS[effectiveStatus(a.status, d)]
-          const due = dueList(d, TODAY_ISO)
+          const due = dueList(d, TODAY_ISO, aircraftRules)
           const next = due[0]
           const attention = due.filter((x) => x.tone !== 'ok')
           const go = (to: string) => () => nav(to)

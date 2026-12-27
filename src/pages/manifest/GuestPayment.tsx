@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { eur } from '../../data'
 import { useSession } from '../../session/session'
 import { TODAY_ISO, useApp } from '../../state'
-import { Badge, Button, Drawer, Segmented, useConfirm } from '../../ui'
-import { fullName } from '../tickets/data'
+import { Badge, Button, Drawer, Segmented } from '../../ui'
+import { fullName, openAmount } from '../tickets/data'
 import { NEW_PAY, PaymentFields, payConfirm, payReady, useBookPayment, type PayChoice } from '../tickets/pay'
 import { confirmProof, payTarget } from '../tickets/payments'
 import { Field, field, useActor } from '../tickets/parts'
@@ -21,7 +21,7 @@ export function PayBadge({ pay, name, onOpen, short }: { pay: GuestPay; name: st
   const { tone } = GUEST_PAY[pay.state]
   const label = short && pay.state === 'nachweis' ? 'Nachweis' : GUEST_PAY[pay.state].label
   const badge = <Badge tone={tone}>{label}</Badge>
-  if (!onOpen || (pay.state !== 'offen' && pay.state !== 'nachweis')) return badge
+  if (!onOpen || !pay.item || pay.state === 'bezahlt') return badge
   return <button onClick={onOpen} title="Zahlung klären" aria-label={`Zahlung von ${name} klären`} className="rounded-full">{badge}</button>
 }
 
@@ -33,7 +33,7 @@ type Way = 'nachweis' | 'eingang'
  * bank line later (Finanzen > Bank, or the ticket itself). The second way records who checked it, it does not book anything.
  */
 export function GuestPayDrawer({ booking, onClose }: { booking: TandemBooking; onClose: () => void }) {
-  const { vouchers, tickets, setVouchers, setTickets, ledger } = useApp()
+  const { vouchers, tickets, setVouchers, setTickets } = useApp()
   const { guarded } = useSession()
   const actor = useActor()
   const book = useBookPayment()
@@ -43,7 +43,6 @@ export function GuestPayDrawer({ booking, onClose }: { booking: TandemBooking; o
   const [choice, setChoice] = useState<PayChoice>(NEW_PAY)
   const [checked, setChecked] = useState(false)
   const [note, setNote] = useState('')
-  const ask = useConfirm()
   if (!item || !pay.what || !pay.code) return null
   const guard = (fn: () => void) => guarded('manifest.payments.update', () => { fn(); onClose() })
   const confirm = () => guard(() => {
@@ -51,11 +50,8 @@ export function GuestPayDrawer({ booking, onClose }: { booking: TandemBooking; o
     if (pay.what === 'Gutschein') setVouchers((all) => all.map((v) => (v.code === pay.code ? confirmProof(v, proof, TODAY_ISO) : v)))
     else setTickets((all) => all.map((t) => (t.code === pay.code ? confirmProof(t, proof, TODAY_ISO) : t)))
   })
-  const doCollect = () => guard(() => book(payTarget(pay.what!, pay.code!, item.buyer), item.price, choice, actor))
-  // [Entwurf] Cash into the Kassa is not easily undone: one confirmation with who and how much.
-  const collect = () => (choice.mode === 'cash'
-    ? ask.ask({ title: 'Bar buchen?', confirm: 'Ja, buchen', lines: [<b className="font-semibold">{guestName(booking)}: {eur(item.price)} bar in die Kassa</b>, `${pay.what} ${pay.code}`], run: doCollect })
-    : doCollect())
+  const due = openAmount(item)
+  const collect = () => guard(() => book(payTarget(pay.what!, pay.code!, item.buyer), due, choice, actor))
 
   return (
     <Drawer open title={`Zahlung · ${guestName(booking)}`} onClose={onClose}>
@@ -75,13 +71,11 @@ export function GuestPayDrawer({ booking, onClose }: { booking: TandemBooking; o
           </div>
         ) : (
           <div className="space-y-3">
-            <PaymentFields value={choice} onChange={setChoice} amount={item.price} hint={pay.code} />
-            {choice.mode === 'cash' && <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs"><span className="text-muted">Kassa nach der Buchung</span><span className="tabular-nums"><span className="text-muted">{eur(ledger.cash)} →</span> <b>{eur(ledger.cash + item.price)}</b></span></div>}
-            <Button variant="primary" size="lg" className="w-full" disabled={!payReady(choice)} onClick={collect}>{payConfirm(choice, item.price)}</Button>
+            <PaymentFields value={choice} onChange={setChoice} amount={due} hint={pay.code} what={`${pay.what} ${pay.code}`} />
+            <Button variant="primary" size="lg" className="w-full" disabled={!payReady(choice, due)} onClick={collect}>{payConfirm(choice, due)}</Button>
           </div>
         )}
       </div>
-      {ask.dialog}
     </Drawer>
   )
 }

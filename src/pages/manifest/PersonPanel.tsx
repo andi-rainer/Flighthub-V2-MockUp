@@ -5,10 +5,10 @@ import { useNavigate } from 'react-router-dom'
 import { eur, type Jumper } from '../../data'
 import { flightNo, useApp, type Load } from '../../state'
 import { Drawer, useConfirm } from '../../ui'
-import { nameOf as formName } from '../members/data'
 import { docIssue } from '../members/memberDocs'
-import PdfSheet from '../members/PdfSheet'
-import { fullName, windowLabel, type ManifestDay, type TandemBooking } from './data'
+import { ContractDrawer } from './Contract'
+import { useKiosks } from './kiosk'
+import { fullName, guestKg, windowLabel, withoutCheckin, type ManifestDay, type TandemBooking } from './data'
 import { PayBadge, useGuestPay } from './GuestPayment'
 import { POSTPONE_REASONS, postponeSlots, reasonReady, reasonText, useGuestOutcome, type PostponeReason } from './postpone'
 import { payLabel, useSettle } from './Settle'
@@ -122,7 +122,8 @@ type Leave = null | 'verschieben' | 'nicht_erschienen' | 'stornieren'
 const CANCEL_REASONS = ['Gast hat abgesagt', 'Wetter', 'Betrieb', 'Sonstiges'] as const
 
 function GuestPanel({ day, booking: b, capacity, onClose, onPlace, onPay, onTicket }: Props & { booking: TandemBooking }) {
-  const { loads, setLoads, bookings, setBookings, days, can, forms } = useApp()
+  const { loads, setLoads, bookings, setBookings, days, can, settings } = useApp()
+  const kiosks = useKiosks(day.id)
   const nav = useNavigate()
   const guestPay = useGuestPay()
   const outcome = useGuestOutcome(day)
@@ -149,7 +150,7 @@ function GuestPanel({ day, booking: b, capacity, onClose, onPlace, onPay, onTick
   const validUntil = pay.what === 'Gutschein' ? (pay.item as { validUntil?: string } | undefined)?.validUntil : undefined
   const slotList = postponeSlots({ days, bookings, day, booking: b, validUntil, keep: slot })
   const item = pay.what ? `${pay.what} ${pay.code ?? ''}`.trim() : pay.code
-  const f = forms.find((x) => x.id === 'befoerderung'), v = f?.versions.find((x) => x.status === 'aktiv')
+  const heavy = guestKg(settings, b.weight)
   const done = (fn: () => void) => { fn(); onClose() }
   const confirm = useConfirm()
   const who = fullName(b), what = item ?? 'Buchung'
@@ -169,18 +170,20 @@ function GuestPanel({ day, booking: b, capacity, onClose, onPlace, onPay, onTick
               <PayBadge pay={pay} name={fullName(b)} />
             </Line>
           : <Line icon={<Ticket size={18} />} tone="warn" title="Kein Ticket" />}
-        {guestPay.mayClear && editable && (pay.state === 'offen' || pay.state === 'nachweis') && pay.item && <Act wide primary onClick={() => onPay(b.id)}>Zahlung klären</Act>}
-        {guestPay.mayClear && editable && pay.state === 'vor_ort' && !pay.item && <Act wide primary onClick={() => onTicket(b.id)}>Ticket anlegen</Act>}
+        {guestPay.mayClear && editable && pay.state !== 'bezahlt' && pay.item && <Act wide primary onClick={() => onPay(b.id)}>{pay.state === 'vor_ort' ? 'Kassieren' : 'Zahlung klären'}</Act>}
+        {guestPay.mayClear && editable && pay.state === 'vor_ort' && !pay.item && <Act wide primary onClick={() => onTicket(b.id)}>Ticket verkaufen</Act>}
       </Section>
 
       <Section title="Tandemmaster"><MasterPick booking={b} className="w-full" /></Section>
 
-      <Section title="Gewicht"><Kg value={b.weight} onChange={changeKg} disabled={!editable || !(mayCheckIn || mayManage)} /></Section>
+      <Section title="Gewicht"><Kg value={b.weight} onChange={changeKg} disabled={!editable || !(mayCheckIn || mayManage)} />{heavy && <div className={clsx('rounded-xl px-4 py-3 text-sm font-medium', heavy.tone === 'bad' ? 'bg-bad-soft text-bad' : 'bg-warn-soft text-amber-900')}>{heavy.tone === 'bad' ? `Über dem Höchstgewicht für Tandem-Gäste (${settings.guestMaxKg} kg)` : `Über der Warnschwelle für Tandem-Gäste (${settings.guestWarnKg} kg)`}</div>}</Section>
 
       <Section title="Check-in">
         {b.checkin
           ? <Line icon={<Check size={18} />} tone="ok" title="Vertrag unterschrieben" sub={b.checkin.at}><Act onClick={() => setContract(true)}>Vertrag</Act></Line>
-          : running && mayCheckIn ? <Act wide primary onClick={() => nav(`/checkin/${day.id}?b=${b.id}`)}>Check-in starten</Act> : <Hint>Noch nicht eingecheckt.</Hint>}
+          : running && mayCheckIn ? <Act wide primary onClick={() => { if (!kiosks.here) kiosks.pair('Dieses Gerät'); nav(`/checkin/${day.id}?b=${b.id}`) }}>Check-in starten</Act> : <Hint>Noch nicht eingecheckt.</Hint>}
+        {b.checkin && editable && mayCheckIn && !(onLoad && onLoad.status !== 'geplant') && <button onClick={() => confirm.ask({ title: 'Neuen Vertrag unterschreiben lassen?', confirm: 'Ja, neu unterschreiben', lines: ['Der bisherige Vertrag bleibt als ersetzt erhalten. Bis zur neuen Unterschrift darf der Gast nicht an Bord.'], run: () => patch(withoutCheckin(b)) })} className="min-h-11 text-sm text-muted underline-offset-2 hover:underline">Vertrag korrigieren</button>}
+        {!b.checkin && (b.contracts?.length ?? 0) > 0 && <button onClick={() => setContract(true)} className="min-h-11 text-sm text-muted underline-offset-2 hover:underline">Frühere Verträge ({b.contracts!.length})</button>}
       </Section>
 
       {editable && mayAssign && (
@@ -248,10 +251,7 @@ function GuestPanel({ day, booking: b, capacity, onClose, onPlace, onPay, onTick
       )}
 
       {confirm.dialog}
-      <Drawer open={contract && !!b.checkin} title={`Beförderungsvertrag · ${fullName(b)}`} size="xl" onClose={() => setContract(false)}>
-        {b.checkin && f && v && <PdfSheet title={formName(f, b.checkin.lang)} version={v} answers={b.checkin.answers} signedAt={b.checkin.at} channel="Vor Ort" lang={b.checkin.lang} />}
-        <div className="mt-3 flex items-center gap-2 text-xs text-muted"><FileText size={14} /> {b.checkin?.pdf}</div>
-      </Drawer>
+      {contract && <ContractDrawer booking={b} onClose={() => setContract(false)} />}
     </div>
   )
 }

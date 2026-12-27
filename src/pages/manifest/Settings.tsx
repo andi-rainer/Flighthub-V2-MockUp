@@ -1,11 +1,12 @@
 import { Archive, ArrowDown, ArrowUp, Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { eur } from '../../data'
+import { eur, members } from '../../data'
 import { useSession } from '../../session/session'
 import { TODAY_ISO, useApp } from '../../state'
-import { Badge, Button, Row, RowMenu, Section } from '../../ui'
-import { DEFAULT_EXTRAS, dmy, extraPriceOn, withExtraPrice, withSportPrice, type DutyRole, type ExtraCost, type ManifestSettings } from './data'
+import MemberPicker from '../../MemberPicker'
+import { Badge, Button, Row, RowMenu, Section, Segmented } from '../../ui'
+import { DEFAULT_EXTRAS, TANDEM_MODE, dmy, extraPriceOn, withExtraPrice, withSportPrice, type DutyRole, type ExtraCost, type ManifestSettings, type TandemMode } from './data'
 import DutyRoleDrawer from './DutyRoleDrawer'
 
 const field = 'h-9 rounded-lg border border-line bg-surface px-2.5 text-sm outline-none focus:border-brand'
@@ -34,7 +35,7 @@ function SportPrice() {
   const save = () => { guarded('manifest.settings.edit', () => setSettings(withSportPrice(settings, num(v), TODAY_ISO))); setEdit(false); setShow(true) }
   return (
     <>
-      <Row label="Sprungpreis Sportspringer" hint={<>Tandem-Preise stehen unter <Link to="/tickets?tab=arten" className="text-brand">Tickets und Voucher</Link></>}>
+      <Row label="Sprungpreis Sportspringer" hint={<>Tandem-Preise stehen unter <Link to="/tickets?tab=arten" className="text-brand">Tickets und Gutscheine</Link></>}>
         {edit ? (
           <>
             <input autoFocus aria-label="Neuer Sprungpreis" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && ok) save(); if (e.key === 'Escape') setEdit(false) }} className={`${field} w-24 text-right tabular-nums`} />
@@ -60,6 +61,38 @@ function SportPrice() {
         </div>
       )}
     </>
+  )
+}
+
+/** Preisprofile: members with an agreed price per jump. */
+function MemberPrices() {
+  const { settings, setSettings } = useApp()
+  const { guarded } = useSession()
+  const [adding, setAdding] = useState(false)
+  const [who, setWho] = useState(''), [price, setPrice] = useState(''), [reason, setReason] = useState('')
+  const list = settings.memberPrices ?? []
+  const n = num(price), ok = !!who && price.trim() !== '' && Number.isFinite(n) && n >= 0 && reason.trim().length >= 3
+  const commit = (memberPrices: ManifestSettings['memberPrices']) => guarded('manifest.settings.edit', () => setSettings({ ...settings, memberPrices }))
+  return (
+    <Section title="Eigener Sprungpreis je Mitglied" action={!adding && <Button onClick={() => setAdding(true)}><Plus size={14} /> Mitglied</Button>}>
+      {list.map((p) => (
+        <div key={p.memberId} className="flex min-h-11 items-center gap-3 px-5 py-1 text-sm">
+          <span className="min-w-0 flex-1 truncate">{members.find((m) => m.id === p.memberId)?.name} <span className="text-muted">· {p.reason}</span></span>
+          <b className="font-semibold tabular-nums">{eur(p.price)}</b>
+          <RowMenu actions={[{ label: 'Entfernen', danger: true, onSelect: () => commit(list.filter((x) => x.memberId !== p.memberId)) }]} />
+        </div>
+      ))}
+      {list.length === 0 && !adding && <p className="px-5 py-4 text-sm text-muted">Alle zahlen den Sprungpreis.</p>}
+      {adding && (
+        <div className="flex flex-wrap items-center gap-2 bg-brand-soft/30 px-5 py-2">
+          <MemberPicker className="w-56" value={who} onChange={setWho} can="manifest.jumps.sport" allow={(m) => !list.some((x) => x.memberId === m.id)} />
+          <input aria-label="Preis je Sprung" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="€" className={`${field} w-20 text-right tabular-nums`} />
+          <input aria-label="Grund" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Grund" className={`${field} min-w-0 flex-1 basis-32`} />
+          <Button variant="primary" disabled={!ok} onClick={() => { commit([...list, { memberId: who, price: Math.round(n * 100) / 100, reason: reason.trim() }]); setAdding(false); setWho(''); setPrice(''); setReason('') }}>Speichern</Button>
+          <Button onClick={() => setAdding(false)}>Abbrechen</Button>
+        </div>
+      )}
+    </Section>
   )
 }
 
@@ -173,7 +206,7 @@ function Extras({ extras, commit }: { extras: ExtraCost[]; commit: (x: ExtraCost
 
 /** Settings of the manifest, per club: prices, usual gap between flights and operating hours, duties of a day. Changing them needs a confirmation on public devices. */
 export default function ManifestSettingsPage() {
-  const { settings, setSettings, functions } = useApp()
+  const { settings, setSettings, functions, types, setTypes, modules } = useApp()
   const { guarded } = useSession()
   const [editing, setEditing] = useState<DutyRole | 'new' | null>(null)
   const commit = (next: Partial<ManifestSettings>) => guarded('manifest.settings.edit', () => setSettings({ ...settings, ...next }))
@@ -186,6 +219,23 @@ export default function ManifestSettingsPage() {
       <Section title="Preise"><SportPrice /></Section>
 
       <Extras extras={extras} commit={(x) => commit({ extras: x })} />
+
+      <MemberPrices />
+
+      {modules.tandem && (
+        <Section title="Tandem">
+          <Row label="Verkauf der Plätze">
+            <Segmented<TandemMode> value={settings.tandemMode} onChange={(v) => commit({ tandemMode: v })} options={(Object.keys(TANDEM_MODE) as TandemMode[]).map((k) => ({ value: k, label: TANDEM_MODE[k] }))} />
+          </Row>
+          <Row label="Körpergewicht der Gäste: Warnung ab"><NumField label="Warnung ab" value={settings.guestWarnKg} min={40} unit="kg" onSave={(n) => n < settings.guestMaxKg && commit({ guestWarnKg: n })} /></Row>
+          <Row label="Körpergewicht der Gäste: höchstens"><NumField label="Höchstgewicht" value={settings.guestMaxKg} min={41} unit="kg" onSave={(n) => n > settings.guestWarnKg && commit({ guestMaxKg: n })} /></Row>
+          <Row label="Mitgliedschaft für Gäste" hint="mit der Unterschrift des Vertrags">
+            <select aria-label="Mitgliedschaft für Gäste" value={types.find((t) => t.checkin)?.id ?? ''} onChange={(e) => guarded('manifest.settings.edit', () => setTypes(types.map((t) => ({ ...t, checkin: t.id === e.target.value }))))} className={`${field} w-56`}>
+              {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </Row>
+        </Section>
+      )}
 
       <Section title="Flugbetrieb">
         <Row label="Standardabstand zwischen Flügen" hint="bestimmt „+ Flug“ und „Mehrere …“"><NumField label="Abstand in Minuten" value={settings.loadGap} min={5} unit="Minuten" onSave={(n) => commit({ loadGap: n })} /></Row>

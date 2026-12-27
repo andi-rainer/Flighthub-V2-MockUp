@@ -26,10 +26,10 @@ export function useAircraft(id: string) {
 }
 
 /** The state an aircraft is in right now: a blocking document that ran out wins over the base state. */
-export function effectiveStatus(base: 'bereit' | 'wartung' | 'dokument', d: Detail): 'bereit' | 'wartung' | 'dokument' {
-  return base === 'wartung' ? base : blockingExpired(d, TODAY_ISO).length > 0 ? 'dokument' : base === 'dokument' ? 'bereit' : base
+export function effectiveStatus(base: 'bereit' | 'wartung' | 'dokument', d: Detail): 'bereit' | 'wartung' | 'dokument' | 'gesperrt' {
+  return d.lock ? 'gesperrt' : base === 'wartung' ? base : blockingExpired(d, TODAY_ISO).length > 0 ? 'dokument' : base === 'dokument' ? 'bereit' : base
 }
-export const STATUS = { bereit: { tone: 'ok', label: 'Einsatzbereit' }, wartung: { tone: 'warn', label: 'In Wartung' }, dokument: { tone: 'bad', label: 'Dokument prüfen' } } as const
+export const STATUS = { bereit: { tone: 'ok', label: 'Einsatzbereit' }, wartung: { tone: 'warn', label: 'In Wartung' }, dokument: { tone: 'bad', label: 'Dokument prüfen' }, gesperrt: { tone: 'bad', label: 'Gesperrt' } } as const
 
 /** A decimal number that is saved when the field is left; an invalid entry falls back to the saved value. */
 export function DecField({ value, unit, label, onSave, min = 0, width = 'w-24', disabled }: { value: number; unit?: string; label: string; onSave: (n: number) => void; min?: number; digits?: number; width?: string; disabled?: boolean }) {

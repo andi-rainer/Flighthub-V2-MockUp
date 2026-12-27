@@ -1,7 +1,7 @@
 import { Laptop, ShieldCheck, ShieldQuestion, Smartphone, Tablet } from 'lucide-react'
 import { useState } from 'react'
-import { SESSION_POLICY } from '../../session/policy'
 import { useSession } from '../../session/session'
+import { useApp } from '../../state'
 import { Badge, Banner, Button, Card } from '../../ui'
 
 const others = [
@@ -12,6 +12,7 @@ const others = [
 
 /** Active devices: this device with its trust, every other signed-in device with a sign-out button. */
 export default function DevicesPanel() {
+  const { security } = useApp()
   const { session, untrustDevice, trustDevice, logout } = useSession()
   const [list, setList] = useState(others)
   const [note, setNote] = useState<string | null>(null)
@@ -21,7 +22,7 @@ export default function DevicesPanel() {
       {note && <Banner>{note}</Banner>}
       <Card className="space-y-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3"><div className={trusted ? 'text-ok' : 'text-warn'}>{trusted ? <ShieldCheck size={22} /> : <ShieldQuestion size={22} />}</div><div><div className="flex items-center gap-2 font-medium">Dieses Gerät <Badge tone="info">aktuell</Badge></div><div className="text-sm text-muted">{trusted ? 'Vertrauenswürdig: du bleibst angemeldet, bis du dich abmeldest.' : `Öffentlich: Abmeldung nach ${SESSION_POLICY.untrustedIdleMin} Minuten ohne Aktivität oder ${SESSION_POLICY.untrustedAbsoluteMin / 60} Stunden.`}</div></div></div>
+          <div className="flex items-center gap-3"><div className={trusted ? 'text-ok' : 'text-warn'}>{trusted ? <ShieldCheck size={22} /> : <ShieldQuestion size={22} />}</div><div><div className="flex items-center gap-2 font-medium">Dieses Gerät <Badge tone="info">aktuell</Badge></div><div className="text-sm text-muted">{trusted ? 'Vertrauenswürdig: du bleibst angemeldet, bis du dich abmeldest.' : `Öffentlich: Abmeldung nach ${security.idleMin} Minuten ohne Aktivität oder ${security.maxMin / 60} Stunden.`}</div></div></div>
           <div className="flex gap-2">{trusted ? <Button onClick={untrustDevice}>Vertrauen entziehen</Button> : <Button variant="primary" onClick={trustDevice}>Diesem Gerät vertrauen</Button>}<Button onClick={() => logout()}>Abmelden</Button></div>
         </div>
       </Card>

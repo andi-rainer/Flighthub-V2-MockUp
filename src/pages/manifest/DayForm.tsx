@@ -3,13 +3,17 @@ import { useMemo, useState } from 'react'
 import { aircraft } from '../../data'
 import { toAbs } from '../../dates'
 import { TODAY_ISO, useApp } from '../../state'
-import { Banner, Button, Drawer, Segmented } from '../../ui'
-import { byTime, dayId, dayName, minutes, newWindowId, perFlight, splitWindows, windowValid, dayHours, type DutyShift, type ManifestDay, type TandemWindow } from './data'
+import { Banner, Button, Drawer } from '../../ui'
+import { TANDEM_MODE, byTime, dayId, dayName, hm, minutes, newWindowId, perFlight, splitWindows, windowValid, dayHours, type DutyShift, type ManifestDay, type TandemMode, type TandemWindow } from './data'
 import { groundedReason } from '../aircraft/data'
 import DutyFields from './DutyFields'
 
 const field = 'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm outline-none focus:border-brand'
 const label = 'mb-1 block text-sm font-medium'
+/** A fixed time is sold as a short window. */
+const SLOT_MIN = 30
+const starter = (mode: TandemMode): TandemWindow[] =>
+  mode === 'tag' ? splitWindows('09:00', '17:00', 1, 12) : mode === 'uhrzeit' ? ['10:00', '11:00', '13:00', '14:00'].map((from) => ({ id: newWindowId(), from, to: hm(minutes(from) + SLOT_MIN), capacity: 2, open: true })) : splitWindows('10:00', '16:00', 2, 6)
 const small = 'h-9 rounded-lg border border-line bg-surface px-2 text-sm outline-none focus:border-brand'
 
 /**
@@ -18,13 +22,13 @@ const small = 'h-9 rounded-lg border border-line bg-surface px-2 text-sm outline
  * two long windows of 6 tandems or many short ones. Creating a day reserves the aircraft with priority (pilot reservations go to standby).
  */
 export default function DayForm({ open, day, onClose, onSaved }: { open: boolean; day?: ManifestDay; onClose: () => void; onSaved?: (d: ManifestDay) => void }) {
-  const { days, setDays, bookings, reservations, setReservations, settings, aircraftData } = useApp()
+  const { days, setDays, bookings, reservations, setReservations, settings, aircraftData, modules } = useApp()
   const [date, setDate] = useState(day?.date ?? '')
   const [reg, setReg] = useState(day?.aircraft ?? 'OE-DZA')
   const [from, setFrom] = useState(day?.from ?? settings.from)
   const [to, setTo] = useState(day?.to ?? settings.to)
-  const [tandem, setTandem] = useState<'aus' | 'fenster'>(day ? (day.windows.length > 0 ? 'fenster' : 'aus') : 'fenster')
-  const [windows, setWindows] = useState<TandemWindow[]>(day?.windows ?? splitWindows('10:00', '16:00', 2, 6))
+  const [tandem, setTandem] = useState<'aus' | TandemMode>(day ? (day.windows.length > 0 ? day.windows[0].mode ?? 'fenster' : 'aus') : modules.tandem ? settings.tandemMode : 'aus')
+  const [windows, setWindows] = useState<TandemWindow[]>(day?.windows.length ? day.windows : starter(settings.tandemMode))
   const [duties, setDuties] = useState<Record<string, DutyShift[]>>(day?.duties ?? {})
   const [note, setNote] = useState(day?.note ?? '')
   const [splitting, setSplitting] = useState(false)
@@ -45,14 +49,14 @@ export default function DayForm({ open, day, onClose, onSaved }: { open: boolean
   const patch = (id: string, p: Partial<TandemWindow>) => setWindows((ws) => ws.map((w) => (w.id === id ? { ...w, ...p } : w)))
   const addWindow = () => {
     const last = sorted[sorted.length - 1]
-    const len = last ? minutes(last.to) - minutes(last.from) : 120
-    const start = last ? minutes(last.to) : minutes('10:00')
+    const len = tandem === 'uhrzeit' ? SLOT_MIN : last ? minutes(last.to) - minutes(last.from) : 120
+    const start = last ? (tandem === 'uhrzeit' ? minutes(last.from) + settings.loadGap : minutes(last.to)) : minutes('10:00')
     const h = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
     setWindows((ws) => [...ws, { id: newWindowId(), from: h(start), to: h(start + len), capacity: last?.capacity ?? 4, open: true }])
   }
 
   const save = () => {
-    const next: ManifestDay = { id: day?.id ?? dayId(date), date, aircraft: reg, from, to, status: day?.status ?? 'geplant', duties, windows: tandem === 'aus' ? [] : byTime(windows), note: note.trim() || undefined }
+    const next: ManifestDay = { id: day?.id ?? dayId(date), date, aircraft: reg, from, to, status: day?.status ?? 'geplant', duties, windows: tandem === 'aus' ? [] : byTime(windows).map((w) => ({ ...w, mode: tandem === 'fenster' ? undefined : tandem, ...(tandem === 'tag' ? { from, to } : {}) })), note: note.trim() || undefined }
     if (day) setDays((all) => all.map((d) => (d.id === day.id ? next : d)))
     else {
       setDays((all) => [...all, next].sort((a, b) => a.date.localeCompare(b.date)))
@@ -86,18 +90,30 @@ export default function DayForm({ open, day, onClose, onSaved }: { open: boolean
 
         <div>
           <span className={label}>Tandems</span>
-          <Segmented value={tandem} onChange={setTandem} options={[{ value: 'fenster', label: 'Mit Zeitfenstern' }, { value: 'aus', label: 'Ohne Tandems' }]} />
+          {modules.tandem ? (
+            <select aria-label="Verkauf der Tandemplätze" value={tandem} disabled={windows.some((w) => booked(w) > 0)} onChange={(e) => { const m = e.target.value as 'aus' | TandemMode; setTandem(m); if (m !== 'aus') setWindows(starter(m)) }} className={field}>
+              {(Object.keys(TANDEM_MODE) as TandemMode[]).map((m) => <option key={m} value={m}>{TANDEM_MODE[m]}{m === settings.tandemMode ? ' (Standard)' : ''}</option>)}
+              <option value="aus">Ohne Tandems</option>
+            </select>
+          ) : <p className="text-sm text-muted">Der Verein bietet keine Tandems an.</p>}
         </div>
 
-        {tandem === 'fenster' && (
+        {tandem === 'tag' && windows[0] && (
+          <div className="flex items-center gap-3 text-sm">
+            <Stepper value={windows[0].capacity} min={Math.max(1, booked(windows[0]))} onChange={(c) => patch(windows[0].id, { capacity: c })} />
+            <span className="text-muted">Tandems am Tag = {Math.ceil(windows[0].capacity / per)} Flüge ({per} je Flug)</span>
+          </div>
+        )}
+
+        {(tandem === 'fenster' || tandem === 'uhrzeit') && (
           <div className="space-y-3">
             <ul className="divide-y divide-line rounded-xl border border-line">
               {sorted.map((w) => (
                 <li key={w.id} className="space-y-1 px-3 py-2">
                   <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <input type="time" aria-label="Fenster von" value={w.from} onChange={(e) => patch(w.id, { from: e.target.value })} className={`${small} w-28`} />
-                    <span className="text-muted">bis</span>
-                    <input type="time" aria-label="Fenster bis" value={w.to} onChange={(e) => patch(w.id, { to: e.target.value })} className={`${small} w-28`} />
+                    <input type="time" aria-label={tandem === 'uhrzeit' ? 'Uhrzeit' : 'Fenster von'} value={w.from} onChange={(e) => e.target.value && patch(w.id, tandem === 'uhrzeit' ? { from: e.target.value, to: hm(minutes(e.target.value) + SLOT_MIN) } : { from: e.target.value })} className={`${small} w-28`} />
+                    {tandem === 'fenster' && <span className="text-muted">bis</span>}
+                    {tandem === 'fenster' && <input type="time" aria-label="Fenster bis" value={w.to} onChange={(e) => patch(w.id, { to: e.target.value })} className={`${small} w-28`} />}
                     <span className="ml-auto inline-flex items-center gap-2">
                       <Stepper value={w.capacity} min={Math.max(1, booked(w))} onChange={(c) => patch(w.id, { capacity: c })} />
                       <span className="text-sm text-muted">Tandems</span>
@@ -113,10 +129,10 @@ export default function DayForm({ open, day, onClose, onSaved }: { open: boolean
             </ul>
             {overlap && <Banner tone="warn">Zwei Fenster überschneiden sich.</Banner>}
             <div className="flex flex-wrap gap-2">
-              <Button onClick={addWindow}><Plus size={14} /> Fenster</Button>
-              <Button variant="ghost" onClick={() => setSplitting((v) => !v)}>Gleichmäßig aufteilen</Button>
+              <Button onClick={addWindow}><Plus size={14} /> {tandem === 'uhrzeit' ? 'Uhrzeit' : 'Fenster'}</Button>
+              {tandem === 'fenster' && <Button variant="ghost" onClick={() => setSplitting((v) => !v)}>Gleichmäßig aufteilen</Button>}
             </div>
-            {splitting && (
+            {splitting && tandem === 'fenster' && (
               <div className="space-y-3 rounded-xl bg-slate-50 p-3">
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block text-sm font-medium">Von<input type="time" value={sFrom} onChange={(e) => setSFrom(e.target.value)} className={field} /></label>

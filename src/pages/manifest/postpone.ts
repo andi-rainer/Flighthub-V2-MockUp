@@ -1,7 +1,7 @@
 import { TODAY_ISO, useApp } from '../../state'
 import { notFlownLog } from '../tickets/data'
 import { newLog, useActor } from '../tickets/parts'
-import { byTime, dayName, windowLabel, type ManifestDay, type TandemBooking } from './data'
+import { byTime, dayName, windowLabel, withoutCheckin, type ManifestDay, type TandemBooking } from './data'
 import { guestPay } from './payState'
 
 /** [Entwurf] Why a tandem is moved: the same three everywhere (side panel of the day, closing, "Alle verschieben"). Sonstiges needs own words. */
@@ -23,7 +23,7 @@ export function postponeSlots(o: { days: ManifestDay[]; bookings: TandemBooking[
  * "Nicht erschienen" (it expires). Same effect as the decision at the closing: booking, voucher or ticket history and the mail.
  */
 export function useGuestOutcome(day: ManifestDay) {
-  const { days, vouchers, tickets, setBookings, setLoads, setVouchers, setTickets } = useApp()
+  const { days, vouchers, tickets, ledger, setBookings, setLoads, setVouchers, setTickets } = useApp()
   const actor = useActor()
   return (b: TandemBooking, outcome: 'verschoben' | 'nicht_erschienen', reason?: string, slot?: string) => {
     const g = guestPay(b, vouchers, tickets)
@@ -32,14 +32,16 @@ export function useGuestOutcome(day: ManifestDay) {
     const newDate = nd && w ? `${dayName(nd.date)} · ${windowLabel(w)}` : undefined
     const logs = (what: 'Gutschein' | 'Ticket') => [
       newLog(TODAY_ISO, actor, notFlownLog({ what, dayIso: day.date, outcome, reason, newDate, paid: g.item?.paid })),
-      newLog(TODAY_ISO, 'System', outcome === 'verschoben' ? `Mail „${newDate ? 'Neuer Termin' : 'Tandem verschoben'}“ an ${b.email ?? 'Käufer'} gesendet` : `Mail „Storniert ohne Erstattung“ an ${b.email ?? 'Käufer'} gesendet`),
+      newLog(TODAY_ISO, 'System', outcome === 'verschoben' ? `Mail „${newDate ? 'Neuer Termin' : 'Tandem verschoben'}“ an ${b.email ?? 'Käufer'} gesendet` : `Mail „Nicht erschienen“ an ${b.email ?? 'Käufer'} gesendet`),
     ]
     setBookings((all) => all.map((x) => {
       if (x.id !== b.id) return x
       if (outcome === 'nicht_erschienen') return { ...x, state: 'nicht_erschienen' }
-      return nd && w ? { ...x, dayId: nd.id, windowId: w.id, checkin: undefined, masterId: undefined } : { ...x, state: 'verschoben', checkin: undefined }
+      return nd && w ? { ...x, dayId: nd.id, windowId: w.id, ...withoutCheckin(x), masterId: undefined } : { ...x, state: 'verschoben', ...withoutCheckin(x) }
     }))
     setLoads((ls) => ls.map((l) => (l.dayId === day.id && l.status !== 'gelandet' ? { ...l, jumpers: l.jumpers.filter((j) => j.bookingId !== b.id) } : l)))
+    // Not shown up: the paid jump is income now, as forfeited.
+    if (outcome === 'nicht_erschienen' && g.item && g.code) ledger.postSale({ code: g.code, amount: g.item.price, categoryId: 'e-verfall', text: `${g.what} ${g.code} nicht erschienen`, date: day.date })
     if (g.what === 'Gutschein') setVouchers((all) => all.map((v) => {
       if (v.code !== g.code) return v
       const patch = outcome === 'nicht_erschienen' ? { status: 'redeemed_noshow' as const } : nd ? {} : { bookingId: undefined, status: v.paid ? 'active' as const : 'unpaid' as const }

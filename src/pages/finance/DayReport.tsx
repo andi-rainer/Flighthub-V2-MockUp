@@ -11,12 +11,13 @@ import { DAY_CHECK, checkStateOf, useDayCheck } from '../manifest/dayCheck'
 import { dmy, weekday } from '../manifest/data'
 import LetterHead from '../members/LetterHead'
 import { useActor } from '../tickets/parts'
+import { cashLack } from './parts'
 import { dayCash, daySummary, HOW_WORDS, jumpsLabel, notFlownSentence, reportTotals, type DayReport, type DayReportLine } from './cashDocs'
 
 /** [Entwurf] Members and guests together up to this many rows share one page; more get a page each. */
 const ROWS_ON_ONE_PAGE = 18
 
-const memberHow = (l: DayReportLine) => (l.cash <= 0 ? 'vom Konto' : l.cash === l.price ? 'bar' : `bar ${eur(l.cash)}`)
+const memberHow = (l: DayReportLine) => (l.card ? (l.card === l.price ? 'mit Karte' : `Karte ${eur(l.card)}`) : l.cash <= 0 ? 'vom Konto' : l.cash === l.price ? 'bar' : `bar ${eur(l.cash)}`)
 const memberWhat = (l: DayReportLine) => (l.jumps !== undefined ? jumpsLabel(l.jumps, l.paidSeats ?? 0) : l.what)
 /** [Entwurf] Zusatzkosten under the jumps: "Leihgebühr Rig 15,00 €". */
 const memberExtras = (l: DayReportLine) => (l.extras ?? []).map((x) => `${x.name} ${eur(x.price)}`)
@@ -41,7 +42,7 @@ export function DayReportSheet({ report: r }: { report: DayReport }) {
   const pages = split ? 3 : 2
   const closedAt = `${dmy(r.at)}${r.time ? `, ${r.time} Uhr` : ''}`
   const memberLines = s.members.map((m) => m.line)
-  const viaKonto = Math.round(sumOf(memberLines, (l) => Math.max(0, l.price - l.cash)) * 100) / 100
+  const viaKonto = Math.round(sumOf(memberLines, (l) => Math.max(0, l.price - l.cash - (l.card ?? 0))) * 100) / 100
   const people = new Set(memberLines.map((l) => l.memberId)).size
   const extrasSum = Math.round(sumOf(memberLines, (l) => (l.extras ?? []).reduce((n, x) => n + x.price, 0)) * 100) / 100
   const ticketCash = reportTotals(r).ticketCash
@@ -53,11 +54,11 @@ export function DayReportSheet({ report: r }: { report: DayReport }) {
         <div className="border-t border-slate-400 pt-1">Abgeschlossen von {r.by}, {closedAt}</div>
         <div className="border-t border-slate-400 pt-1">{review.check
           ? <>Geprüft und festgeschrieben von <b className="font-semibold text-slate-800">{review.check.by}</b>, {dmy(review.check.at)}, {review.check.time} Uhr</>
-          : 'Geprüft und festgeschrieben (Kassier oder Obmann)'}</div>
+          : 'Geprüft und festgeschrieben'}</div>
       </div>
       <div className="text-[10px] text-slate-500">
         {r.settled ? 'Jede Barzahlung ist eine eigene Kassabuchung (siehe Kassa heute).' : r.cashLineId && cashLine ? `Kassabuchung Tageskasse ${dmy(cashLine.date)}: ${eur(cashLine.amount)} auf ${ledger.accountName(cashLine.accountId)}.` : s.cash > 0 ? '' : 'Kein Bargeld an diesem Tag, keine Kassabuchung.'}
-        {!r.settled && ticketCash > 0 && ` Bar von Tandem-Gästen mit Ticket oder Voucher, am Ticket gebucht: ${eur(ticketCash)}.`}
+        {!r.settled && ticketCash > 0 && ` Bar von Tandem-Gästen mit Ticket oder Gutschein, am Ticket gebucht: ${eur(ticketCash)}.`}
       </div>
     </div>
   )
@@ -71,7 +72,7 @@ export function DayReportSheet({ report: r }: { report: DayReport }) {
             {s.members.map(({ line: l, before, after }, i) => (
               <tr key={i} className="break-inside-avoid border-b border-slate-200 align-top">
                 <Td>{l.who}</Td>
-                <Td>{memberWhat(l) || (l.extras?.length ? '' : l.what)}{memberExtras(l).map((x) => <div key={x} className="text-slate-600">+ {x}</div>)}</Td>
+                <Td>{memberWhat(l) || (l.extras?.length ? '' : l.what)}{!!l.cardJumps && <div className="text-slate-600">{l.cardJumps} von der Sprungkarte</div>}{memberExtras(l).map((x) => <div key={x} className="text-slate-600">+ {x}</div>)}</Td>
                 <Td>{l.flight?.replace(/Flug /g, '') ?? '–'}</Td>
                 <Td>{memberHow(l)}{l.time && <span className="text-slate-500"> · {l.time}</span>}{l.fix && <div className="text-amber-800">korrigiert: {l.fix}</div>}</Td>
                 <Td right>{eur(l.price)}</Td>
@@ -83,6 +84,7 @@ export function DayReportSheet({ report: r }: { report: DayReport }) {
             <tr className="border-t border-slate-400 font-semibold"><Td>Summe</Td><Td /><Td /><Td /><Td right>{eur(s.memberTotal)}</Td><Td /></tr>
             <tr className="text-slate-600"><Td>davon vom Konto</Td><Td /><Td /><Td /><Td right>{eur(viaKonto)}</Td><Td /></tr>
             <tr className="text-slate-600"><Td>bar erhalten</Td><Td /><Td /><Td /><Td right>{eur(s.memberCash)}</Td><Td /></tr>
+            {memberLines.some((l) => l.card) && <tr className="text-slate-600"><Td>mit Karte</Td><Td /><Td /><Td /><Td right>{eur(sumOf(memberLines, (l) => l.card ?? 0))}</Td><Td /></tr>}
             {extrasSum > 0 && <tr className="text-slate-600"><Td>davon Zusatzkosten</Td><Td /><Td /><Td /><Td right>{eur(extrasSum)}</Td><Td /></tr>}
           </tfoot>
         </table>
@@ -94,7 +96,7 @@ export function DayReportSheet({ report: r }: { report: DayReport }) {
     <Block title="Tandem-Gäste" right={`${s.guests.length} ${s.guests.length === 1 ? 'Gast' : 'Gäste'}`}>
       {s.guests.length === 0 ? <None>Keine Tandem-Gäste an diesem Tag.</None> : (
         <table className="w-full text-left text-[11px]">
-          <thead><tr className="border-b border-slate-400 text-slate-500"><Th>Name</Th><Th>Ticket / Voucher</Th><Th>Flug</Th><Th>bezahlt</Th><Th right>Betrag</Th></tr></thead>
+          <thead><tr className="border-b border-slate-400 text-slate-500"><Th>Name</Th><Th>Ticket / Gutschein</Th><Th>Flug</Th><Th>bezahlt</Th><Th right>Betrag</Th></tr></thead>
           <tbody>
             {s.guests.map((l, i) => (
               <tr key={i} className={clsx('break-inside-avoid border-b border-slate-200 align-top', l.how === 'offen' && 'bg-amber-50')}>
@@ -108,8 +110,9 @@ export function DayReportSheet({ report: r }: { report: DayReport }) {
           </tbody>
           <tfoot>
             <tr className="border-t border-slate-400 font-semibold"><Td>Summe</Td><Td /><Td /><Td /><Td right>{eur(s.guestTotal)}</Td></tr>
-            <tr className="text-slate-600"><Td>davon vorher bezahlt</Td><Td /><Td /><Td>Voucher, Ticket, online</Td><Td right>{eur(prepaid)}</Td></tr>
+            <tr className="text-slate-600"><Td>davon vorher bezahlt</Td><Td /><Td /><Td>Gutschein, Ticket, online</Td><Td right>{eur(prepaid)}</Td></tr>
             <tr className="text-slate-600"><Td>davon bar</Td><Td /><Td /><Td /><Td right>{eur(s.guestCash)}</Td></tr>
+            {s.guests.some((l) => l.card) && <tr className="text-slate-600"><Td>davon mit Karte</Td><Td /><Td /><Td /><Td right>{eur(sumOf(s.guests, (l) => l.card ?? 0))}</Td></tr>}
             {s.openTotal > 0 && <tr className="font-semibold text-amber-800"><Td>davon Überweisung offen</Td><Td /><Td /><Td /><Td right>{eur(s.openTotal)}</Td></tr>}
           </tfoot>
         </table>
@@ -200,6 +203,7 @@ export function DayReportSheet({ report: r }: { report: DayReport }) {
           <Block title="Der Tag in Zahlen">
             <Line label={`Mitglieder (${people})`} value={eur(s.memberTotal)} />
             <Line label={`Tandem-Gäste (${s.guests.length})`} value={eur(s.guestTotal)} />
+            {s.cardTotal > 0 && <Line label="davon mit Karte" value={eur(s.cardTotal)} />}
             {s.openTotal > 0 && <Line label="davon Überweisung offen" value={eur(s.openTotal)} strong tone="warn" />}
           </Block>
 
@@ -223,7 +227,7 @@ export function DayReportSheet({ report: r }: { report: DayReport }) {
             )}
           </div>
 
-          <Block title="Eingelöste Voucher" right={s.vouchers.length > 0 ? `${s.vouchers.length} · ${eur(sumOf(s.vouchers, (l) => l.price))}` : undefined}>
+          <Block title="Eingelöste Gutscheine" right={s.vouchers.length > 0 ? `${s.vouchers.length} · ${eur(sumOf(s.vouchers, (l) => l.price))}` : undefined}>
             {s.vouchers.length === 0 ? <None>Keine.</None> : (
               <table className="w-full text-left text-[11px]">
                 <thead><tr className="border-b border-slate-400 text-slate-500"><Th>Code</Th><Th>Gast</Th><Th>Flug</Th><Th right>Wert</Th></tr></thead>
@@ -275,8 +279,8 @@ function Td({ children, right }: { children?: ReactNode; right?: boolean }) { re
 function None({ children }: { children: ReactNode }) { return <div className="text-[11px] text-slate-500">{children}</div> }
 
 /**
- * [Entwurf] Check of a closed day by the treasurer or the chairman: "Prüfen und festschreiben" locks it, "Zurück zur Korrektur" reverses the
- * bookings of the closing (Storno) and opens the day again for the manifest. Whoever closed the day does not check it.
+ * Check of a closed day: wrong amounts are corrected with a reason, "Prüfen und festschreiben" locks the day. Whoever worked on the day may
+ * check it as well.
  */
 export function useDayReview() {
   const { ledger, setDays, can } = useApp()
@@ -284,8 +288,7 @@ export function useDayReview() {
   const actor = useActor()
   const stamp = () => ({ by: actor, at: TODAY_ISO, time: new Date().toTimeString().slice(0, 5) })
   return {
-    mayCheck: (r: DayReport) => can('manifest.close.confirm') && r.by !== actor && checkStateOf(check.reviewOf(r.id)) === 'pruefung',
-    ownClosing: (r: DayReport) => r.by === actor,
+    mayCheck: (r: DayReport) => can('manifest.close.confirm') && checkStateOf(check.reviewOf(r.id)) === 'pruefung',
     confirm: (r: DayReport) => {
       check.confirm(r.id, stamp())
       // [Beschlossen] "Konto im Minus" goes out only now, with the balance after all corrections; whoever is no longer in minus gets nothing.
@@ -293,13 +296,26 @@ export function useDayReview() {
       check.sendMinus(minus.map((m) => ({ ...m, dayDate: r.date, reportId: r.id })))
       ledger.notify(`Tagesabschluss ${r.number} festgeschrieben${minus.length > 0 ? ` · ${minus.length === 1 ? '1 Mitglied' : `${minus.length} Mitglieder`} „Konto im Minus“ gesendet` : ''}`)
     },
-    /** The checker corrects a member's amount: the difference goes to the Betriebskonto, the correction stands on the report. */
-    correct: (r: DayReport, i: number, to: number, reason: string) => {
-      const l = r.lines[i]
-      if (!l?.memberId || to === l.price) return
-      ledger.charge(l.memberId, to - l.price, `Korrektur Sprungtag ${dmy(r.date).slice(0, 6)}: ${reason}`)
-      check.correct(r.id, { ...stamp(), who: l.who, memberId: l.memberId, from: l.price, to, reason })
-      ledger.notify(`${l.who}: ${eur(l.price)} → ${eur(to)} korrigiert`)
+    /**
+     * The checker corrects an amount, only the difference is booked: for a member on the Betriebskonto, for a guest and for the cash of the
+     * day in the Kassa. The report shows both.
+     */
+    correct: (r: DayReport, key: string, from: number, to: number, reason: string) => {
+      const diff = Math.round((to - from) * 100) / 100, day = dmy(r.date).slice(0, 6)
+      if (diff === 0) return
+      const l = key === 'bar' ? undefined : r.lines[Number(key)]
+      const who = l?.who ?? 'Bargeld'
+      const lack = l?.memberId ? null : cashLack(ledger, CASH_ID, -diff)
+      if (lack) return ledger.notify(`Nicht korrigiert: ${lack}`)
+      if (l?.memberId) ledger.charge(l.memberId, diff, `Korrektur Sprungtag ${day}: ${reason}`)
+      else ledger.correctCash({ amount: diff, text: `Korrektur Sprungtag ${day}: ${who}`, reason, date: r.date, by: actor })
+      check.correct(r.id, { ...stamp(), kind: !l ? 'bar' : l.memberId ? 'mitglied' : 'gast', who, memberId: l?.memberId, from, to, reason })
+      ledger.notify(`${who}: ${eur(from)} → ${eur(to)} korrigiert`)
+    },
+    /** The cash of the day goes to the bank: a transfer between the club's own accounts. */
+    handOver: (r: DayReport, amount: number, accountId: string) => {
+      ledger.transfer({ from: CASH_ID, to: accountId, amount, date: TODAY_ISO, text: `Bargeld Sprungtag ${dmy(r.date).slice(0, 6)}` })
+      check.handOver(r.id, { ...stamp(), amount, account: ledger.accountName(accountId) })
     },
   }
 }
@@ -310,7 +326,7 @@ export function DayCheckBadge({ report }: { report: DayReport }) {
   return <Badge tone={DAY_CHECK[s].tone}>{DAY_CHECK[s].label}</Badge>
 }
 
-/** The report in a drawer, with the way back to the day and its Kassa booking, and the check for the treasurer or the chairman. */
+/** The report in a drawer, with the way back to the day and its Kassa booking, the check, and the cash handed over to the bank. */
 export function DayReportDrawer({ report, onClose }: { report: DayReport; onClose: () => void }) {
   const { guarded } = useSession()
   const review = useDayReview()
@@ -318,7 +334,14 @@ export function DayReportDrawer({ report, onClose }: { report: DayReport; onClos
   const [line, setLine] = useState('')
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
-  const members = report.lines.map((l, i) => ({ l, i })).filter((x) => !!x.l.memberId)
+  const { ledger, can } = useApp()
+  const check = useDayCheck().reviewOf(report.id)
+  const [handing, setHanding] = useState(false)
+  const banks = ledger.accounts.filter((a) => a.kind === 'bank' && !a.archived)
+  const [bankId, setBankId] = useState(banks[0]?.id ?? '')
+  const corrected = (who: string, price: number) => [...(check.corrections ?? [])].reverse().find((c) => c.who === who)?.to ?? price
+  const cashToday = corrected('Bargeld', Math.round((report.cashBookings ?? []).reduce((n, l) => n + l.amount, 0) * 100) / 100 || dayCash(report))
+  const rows = [...report.lines.map((l, i) => ({ key: String(i), who: l.who, amount: corrected(l.who, l.price) })), { key: 'bar', who: 'Bargeld', amount: cashToday }]
   const to = Number(amount.replace(',', '.'))
   const valid = line !== '' && amount.trim() !== '' && Number.isFinite(to) && to >= 0 && reason.trim().length >= 3
   const reset = () => { setFixing(false); setLine(''); setAmount(''); setReason('') }
@@ -329,19 +352,26 @@ export function DayReportDrawer({ report, onClose }: { report: DayReport; onClos
         <div className="space-y-3">
           {mayCheck && fixing && (
             <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
-              <select aria-label="Mitglied" value={line} onChange={(e) => { setLine(e.target.value); const l = report.lines[Number(e.target.value)]; setAmount(l ? String(l.price) : '') }} className="min-h-11 rounded-lg border border-line bg-surface px-2.5 text-base">
-                <option value="">Mitglied wählen</option>
-                {members.map(({ l, i }) => <option key={i} value={i}>{l.who} · {eur(l.price)}</option>)}
+              <select aria-label="Was ist falsch?" value={line} onChange={(e) => { setLine(e.target.value); const l = rows.find((x) => x.key === e.target.value); setAmount(l ? String(l.amount).replace('.', ',') : '') }} className="min-h-11 rounded-lg border border-line bg-surface px-2.5 text-base">
+                <option value="">Mitglied, Gast oder Bargeld</option>
+                {rows.map((r) => <option key={r.key} value={r.key}>{r.who} · {eur(r.amount)}</option>)}
               </select>
               <input aria-label="Richtiger Betrag" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Betrag €" className="min-h-11 rounded-lg border border-line bg-surface px-2.5 text-right text-base tabular-nums" />
               <input aria-label="Grund" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Grund" className="min-h-11 rounded-lg border border-line bg-surface px-2.5 text-base sm:col-span-2" />
               <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
                 <Button size="lg" onClick={reset}>Abbrechen</Button>
-                <Button size="lg" variant="primary" disabled={!valid} onClick={() => guarded('manifest.close.confirm', () => { review.correct(report, Number(line), to, reason.trim()); reset() })}>Korrektur buchen</Button>
+                <Button size="lg" variant="primary" disabled={!valid} onClick={() => guarded('manifest.close.confirm', () => { review.correct(report, line, rows.find((x) => x.key === line)!.amount, to, reason.trim()); reset() })}>Korrektur buchen</Button>
               </div>
             </div>
           )}
-          {!fixing && (
+          {handing && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-base">{eur(cashToday)} von der Kassa an</span>
+              <select aria-label="Bankkonto" value={bankId} onChange={(e) => setBankId(e.target.value)} className="min-h-11 rounded-lg border border-line bg-surface px-2.5 text-base">{banks.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+              <span className="ml-auto flex gap-2"><Button size="lg" onClick={() => setHanding(false)}>Abbrechen</Button><Button size="lg" variant="primary" disabled={!bankId} onClick={() => guarded('billing.bank.manage', () => { review.handOver(report, cashToday, bankId); setHanding(false) })}>Umbuchen</Button></span>
+            </div>
+          )}
+          {!fixing && !handing && (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <DayCheckBadge report={report} />
@@ -349,8 +379,9 @@ export function DayReportDrawer({ report, onClose }: { report: DayReport; onClos
                 {report.cashLineId && <Link to={`/finanzen?tab=bank&konto=${CASH_ID}`} className="inline-flex min-h-11 items-center text-sm text-brand hover:underline">Kassabuchung in Finanzen</Link>}
               </div>
               <div className="flex flex-wrap gap-2">
+                {check.check && can('billing.bank.manage') && cashToday > 0 && (check.handover ? <span className="inline-flex min-h-11 items-center text-sm text-muted">{eur(check.handover.amount)} an {check.handover.account} übergeben</span> : <Button size="lg" onClick={() => setHanding(true)}>Bargeld an die Bank</Button>)}
                 {mayCheck ? <>
-                  {members.length > 0 && <Button size="lg" onClick={() => setFixing(true)}>Betrag korrigieren</Button>}
+                  <Button size="lg" onClick={() => setFixing(true)}>Betrag korrigieren</Button>
                   <Button size="lg" variant="primary" onClick={() => guarded('manifest.close.confirm', () => review.confirm(report))}>Prüfen und festschreiben</Button>
                 </> : <Button size="lg" onClick={onClose}>Schließen</Button>}
               </div>

@@ -1,4 +1,5 @@
 // Permission catalog: functions are the only grant.
+import type { Area } from './modules'
 
 export type PermissionCategory =
   | 'flightlog' | 'manifest' | 'members' | 'functions' | 'permissions' | 'billing'
@@ -10,15 +11,15 @@ export const F = {
   MANIFEST_COORDINATOR: 'manifest_coordinator', TREASURER: 'treasurer', CHAIRMAN: 'chairman', SECRETARY: 'secretary', AUDITOR: 'auditor',
 } as const
 
-export const FUNCTION_GROUPS = ['Fliegen', 'Skydive', 'Betrieb', 'Verwaltung'] as const
+export const FUNCTION_GROUPS = ['Fliegen', 'Sprungbetrieb', 'Betrieb', 'Verwaltung'] as const
 export type FunctionGroup = (typeof FUNCTION_GROUPS)[number]
-export interface FunctionDef { code: string; name: string; group: FunctionGroup }
+export interface FunctionDef { code: string; name: string; group: FunctionGroup; /** The module the function belongs to; it is hidden while that is off. */ area?: Area }
 /** Only the PRE-FILLED list. Every function can be renamed or deleted and new ones can be added; the live list is in the app state (`functions`). */
 export const FUNCTIONS: FunctionDef[] = [
-  { code: F.PILOT, name: 'Pilot', group: 'Fliegen' }, { code: F.FLIGHT_INSTRUCTOR, name: 'Fluglehrer', group: 'Fliegen' }, { code: F.CHIEF_PILOT, name: 'Chefpilot', group: 'Fliegen' },
-  { code: F.SKYDIVE_PILOT, name: 'Skydive-Pilot', group: 'Skydive' }, { code: F.TANDEM_MASTER, name: 'Tandem-Master', group: 'Skydive' },
-  { code: F.SKYDIVE_INSTRUCTOR, name: 'Skydive-Instruktor', group: 'Skydive' }, { code: F.SPORT_JUMPER, name: 'Sportspringer', group: 'Skydive' },
-  { code: F.MANIFEST_COORDINATOR, name: 'Manifest-Koordinator', group: 'Betrieb' },
+  { code: F.PILOT, name: 'Pilot', group: 'Fliegen' }, { code: F.FLIGHT_INSTRUCTOR, name: 'Fluglehrer', group: 'Fliegen', area: 'training' }, { code: F.CHIEF_PILOT, name: 'Chefpilot', group: 'Fliegen' },
+  { code: F.SKYDIVE_PILOT, name: 'Absetzpilot', group: 'Sprungbetrieb', area: 'skydive' }, { code: F.TANDEM_MASTER, name: 'Tandem-Master', group: 'Sprungbetrieb', area: 'tandem' },
+  { code: F.SKYDIVE_INSTRUCTOR, name: 'Skydive-Instruktor', group: 'Sprungbetrieb', area: 'sport' }, { code: F.SPORT_JUMPER, name: 'Sportspringer', group: 'Sprungbetrieb', area: 'sport' },
+  { code: F.MANIFEST_COORDINATOR, name: 'Manifest-Koordinator', group: 'Betrieb', area: 'skydive' },
   { code: F.TREASURER, name: 'Kassier', group: 'Verwaltung' }, { code: F.CHAIRMAN, name: 'Obmann', group: 'Verwaltung' }, { code: F.SECRETARY, name: 'Schriftführer', group: 'Verwaltung' },
   { code: F.AUDITOR, name: 'Rechnungsprüfer', group: 'Verwaltung' },
 ]
@@ -40,12 +41,11 @@ function def<C extends string>(code: C, category: PermissionCategory, options: {
   return { code, category, sensitive: options.sensitive ?? false, grantedToAll: false as boolean, defaultFunctions: [...new Set<string>([...ADMIN_FUNCTIONS, ...(options.extra ?? [])])] } as const
 }
 /**
- * A permission that makes a member a PARTICIPANT of the flying day (can be entered as pilot, can jump as sport jumper). It is granted to the
- * functions that carry the skill, not automatically to the administrative functions: a treasurer is not a pilot because of the office.
+ * A permission that stands for a professional skill (pilot of a jump flight, sport jumper, tandem master). Like every permission the board
+ * holds it by default; a club that wants it otherwise takes it away. When a function that gives the skill rests because a document is
+ * missing (Mitglieder > Dokumente und Pflichten), the person cannot be chosen for it, whatever else they hold.
  */
-function capability<C extends string>(code: C, category: PermissionCategory, defaultFunctions: readonly string[]) {
-  return { code, category, sensitive: false, grantedToAll: false as boolean, defaultFunctions } as const
-}
+export const SKILLS = ['afp.create', 'manifest.flights.pilot', 'manifest.jumps.sport', 'manifest.tandem.master'] as const
 function everyone<C extends string>(code: C, category: PermissionCategory) {
   return { code, category, sensitive: false, grantedToAll: true as boolean, defaultFunctions: [] as string[] } as const
 }
@@ -107,6 +107,8 @@ export const PERMISSION_CATALOG = [
   def('reservations.priority.set', 'reservations', { extra: [F.CHIEF_PILOT] }),
   everyone('aircraft.view', 'aircraft'),
   def('aircraft.edit', 'aircraft', { extra: [F.CHIEF_PILOT] }),
+  // Lets an aircraft fly in spite of a lock, with a reason (e.g. a ferry flight to the maintenance).
+  def('aircraft.lock.override', 'aircraft', { sensitive: true, extra: [F.CHIEF_PILOT] }),
   def('aircraft.create', 'aircraft', { extra: [F.CHIEF_PILOT] }),
   def('aircraft.delete', 'aircraft', { sensitive: true }),
   def('aircraft.documents.upload', 'aircraft', { extra: [F.CHIEF_PILOT] }),
@@ -136,20 +138,18 @@ export const PERMISSION_CATALOG = [
   def('afp.create', 'afp', { extra: [F.PILOT, F.SKYDIVE_PILOT, F.CHIEF_PILOT] }),
   everyone('manifest.checkin.self', 'manifest'),
   def('manifest.checkin.others', 'manifest', { extra: [F.MANIFEST_COORDINATOR] }),
-  capability('manifest.flights.pilot', 'manifest', [F.SKYDIVE_PILOT]),
-  capability('manifest.jumps.sport', 'manifest', [F.SPORT_JUMPER]),
-  capability('manifest.tandem.master', 'manifest', [F.TANDEM_MASTER]),
+  def('manifest.flights.pilot', 'manifest', { extra: [F.SKYDIVE_PILOT] }),
+  def('manifest.jumps.sport', 'manifest', { extra: [F.SPORT_JUMPER] }),
+  def('manifest.tandem.master', 'manifest', { extra: [F.TANDEM_MASTER] }),
   def('billing.bank.manage', 'billing', { sensitive: true }),
   def('billing.statements.approve', 'billing', { sensitive: true }),
   def('billing.periods.release', 'billing', { sensitive: true }),
-  // The Rechnungsprüfer signs off a year; not seeded to the board, so the check is done by someone else than the treasurer.
-  capability('billing.periods.audit', 'billing', [F.AUDITOR]),
+  def('billing.periods.audit', 'billing', { extra: [F.AUDITOR] }),
   def('members.applications.decide', 'members', { sensitive: true }),
   def('members.fees.manage', 'members', { sensitive: true }),
-  // [Entwurf] Checks a closed Sprungtag and locks it (festschreiben). Only the treasurer and the chairman, not every admin function.
-  { code: 'manifest.close.confirm', category: 'manifest', sensitive: true, grantedToAll: false as boolean, defaultFunctions: [F.TREASURER, F.CHAIRMAN] },
-  // [Entwurf] Second signature of an Eigenbeleg (never by the person who signed first). Treasurer and chairman.
-  { code: 'billing.receipts.countersign', category: 'billing', sensitive: true, grantedToAll: false as boolean, defaultFunctions: [F.TREASURER, F.CHAIRMAN] },
+  def('manifest.close.confirm', 'manifest', { sensitive: true }),
+  // Second signature of an Eigenbeleg (never by the person who signed first).
+  def('billing.receipts.countersign', 'billing', { sensitive: true }),
 ] as const satisfies readonly PermissionDefinition[]
 
 export type Permission = (typeof PERMISSION_CATALOG)[number]['code']
@@ -224,14 +224,13 @@ export const seedGrants = (): Grants => {
   return g
 }
 
-/** Function assignment with validity, like `user_functions` (valid_from / valid_until, ISO dates). */
-export interface Assignment { fn: string; from?: string; until?: string }
-export const isCurrent = (a: Assignment, today: string) => (!a.from || a.from <= today) && (!a.until || a.until >= today)
+/** A function a person has. There is no time limit: it holds until it is removed. */
+export interface Assignment { fn: string }
 
-/** What a person holds right now: public permissions plus the grants of all currently valid functions. */
-export function permissionsFor(assignments: readonly Assignment[], grants: Grants, today: string): Set<string> {
+/** What a person holds right now: public permissions plus the grants of all their functions. */
+export function permissionsFor(assignments: readonly Assignment[], grants: Grants): Set<string> {
   const held = new Set<string>(PERMISSION_CATALOG.filter((p) => p.grantedToAll).map((p) => p.code))
-  for (const a of assignments) if (isCurrent(a, today)) for (const c of grants[a.fn] ?? []) held.add(c)
+  for (const a of assignments) for (const c of grants[a.fn] ?? []) held.add(c)
   return held
 }
 
@@ -293,7 +292,8 @@ export const PERMISSION_LABELS: Record<string, string> = {
  "reservations_priority_set": "Prioritäts-Reservierungen anlegen",
  "aircraft_view": "Flugzeuge ansehen",
  "aircraft_edit": "Flugzeuge bearbeiten",
- "aircraft_create": "Flugzeuge hinzufügen",
+ "aircraft_lock_override": "Ausnahme von einer Flugzeugsperre erlauben",
+"aircraft_create": "Flugzeuge hinzufügen",
  "aircraft_delete": "Flugzeuge löschen",
  "aircraft_documents_upload": "Flugzeugdokumente hochladen",
  "aircraft_documents_manage": "Flugzeugdokumente verwalten",
@@ -318,11 +318,12 @@ export const PERMISSION_LABELS: Record<string, string> = {
  "store_requirements_manage": "Checkout-Anforderungen verwalten",
  "email_log_view": "E-Mail-Protokoll ansehen",
  "afp_view": "AFP ansehen",
- "afp_create": "AFP erstellen und freigeben",
+ "afp_create": "Pilot (AFP erstellen und freigeben)",
  "manifest_checkin_self": "Selbst am Platz einchecken",
  "manifest_checkin_others": "Springer einchecken",
- "manifest_flights_pilot": "Sprungflüge fliegen (als Pilot eines Flugs eintragbar)",
- "manifest_jumps_sport": "Als Sportspringer springen (einchecken und einteilbar)",
+ "manifest_flights_pilot": "Absetzpilot (auf Sprungflügen eintragbar)",
+ "manifest_tandem_master": "Tandem-Master (Gästen zuteilbar)",
+ "manifest_jumps_sport": "Sportspringer (einchecken und einteilbar)",
  "billing_bank_manage": "Bank, Belege und Kostenstellen buchen",
  "billing_statements_approve": "Kontoauszüge freigeben",
  "billing_periods_release": "Buchungszeiträume freigeben und sperren",
@@ -333,3 +334,10 @@ export const PERMISSION_LABELS: Record<string, string> = {
  "manifest_close_confirm": "Tagesabschlüsse prüfen und festschreiben"
 }
 export const labelOf = (code: string) => PERMISSION_LABELS[code.replaceAll('.', '_')] ?? code
+
+/** The module a permission belongs to: it is hidden and not effective while that module is off. */
+export const permissionArea = (code: string): Area | undefined =>
+  code === 'manifest.jumps.sport' ? 'sport'
+    : code === 'manifest.tandem.master' || /^(vouchers|store|settings\.tandem)\./.test(code) ? 'tandem'
+      : code.startsWith('manifest.') ? 'skydive'
+        : code.startsWith('reservations.') ? 'charter' : undefined

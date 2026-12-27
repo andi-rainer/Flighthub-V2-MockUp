@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AUSLAGE_ID, eur, members, type BankLine } from '../../data'
 import { Button, Card, Drawer, FilePick, Segmented, SplitButton, usePaging, type PickedFile } from '../../ui'
+import { useSession } from '../../session/session'
 import { TODAY_ISO, useApp } from '../../state'
 import { Provisional, useProvisionalCash } from '../manifest/closingPreview'
 import { dmy } from '../manifest/data'
@@ -14,11 +15,11 @@ import { useDetail } from './Details'
 import { amountOk, codingOk, FilterBar, inRange, isFiltered, NO_FILTERS, textOk, type Filters } from './filters'
 import { DIFF_LABEL, type Coding, type Ledger } from './ledger'
 import { recordPayouts } from './memberDocs'
-import { cents, confLabel, Dot, SAFE } from './parts'
+import { cashLack, cents, confLabel, Dot, SAFE } from './parts'
 import { ReceiptForm, useCountersign } from './ReceiptDialogs'
 import { RulesDrawer } from './Rules'
 import { suggestionOf, useRules, type Rule } from './ruleStore'
-import { counterCandidates, counterOf, gapsOf, isTodo, LATER, lineStatus, needsProof, ownDocsOf, ownStateOf, PROOF, proofOf, receiptsOf, STATEMENT, type Proof } from './status'
+import { counterCandidates, counterOf, gapsOf, isTodo, isUnpaid, openOfReceipt, LATER, lineStatus, needsProof, ownDocsOf, ownStateOf, PROOF, proofOf, receiptsOf, STATEMENT, type Proof } from './status'
 
 type View = 'alle' | 'bearbeiten'
 /** What the tab opens with when another tab sends the person here (an account, a month with open items, a kind of proof). */
@@ -45,6 +46,7 @@ export default function Journal({ ledger, preset }: { ledger: Ledger; preset?: J
   const [creating, setCreating] = useState<null | 'receipt' | 'line' | 'transfer' | 'import' | 'rules'>(null)
   const [bulk, setBulk] = useState(false)
   const { show, node } = useDetail(ledger)
+  const may = useApp().can('billing.bank.manage')
   // A link to one booking opens it once; closing it leaves the list.
   useEffect(() => { if (preset?.line) show({ line: preset.line }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -77,7 +79,7 @@ export default function Journal({ ledger, preset }: { ledger: Ledger; preset?: J
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented<View> value={view} onChange={setView} options={[{ value: 'alle', label: `Alle (${items.length})` }, { value: 'bearbeiten', label: `Zu bearbeiten (${todo.length})` }]} />
-        <div className="flex flex-wrap gap-2">
+        {may && <div className="flex flex-wrap gap-2">
           <SplitButton onClick={() => setCreating('line')} actions={[
             { label: 'Umbuchung', onSelect: () => setCreating('transfer') },
             { label: 'Kontoauszug importieren', onSelect: () => setCreating('import') },
@@ -85,7 +87,7 @@ export default function Journal({ ledger, preset }: { ledger: Ledger; preset?: J
           <Button onClick={() => setCreating('receipt')}><FilePlus2 size={16} /> Beleg erstellen</Button>
           <Button onClick={() => setCreating('rules')}><Wand2 size={16} /> Regeln</Button>
           {view === 'bearbeiten' && safe.length > 0 && <Button onClick={() => setBulk(true)}><Sparkles size={16} /> {safe.length} Vorschläge übernehmen</Button>}
-        </div>
+        </div>}
       </div>
 
       <AccountStrip ledger={ledger} value={f.account} onChange={(account) => setF({ ...f, account })} />
@@ -142,7 +144,7 @@ function haystack(l: BankLine, ledger: Ledger) {
  */
 function MoreTodo({ ledger }: { ledger: Ledger }) {
   const { can, flights, hasAccount } = useApp()
-  const unpaid = ledger.receipts.filter((r) => !r.lineId && !r.outgoing && !ledger.expenseOf(r.id))
+  const unpaid = ledger.receipts.filter((r) => isUnpaid(r, ledger))
   const minus = members.filter((m) => hasAccount(m.id) && (ledger.balances[m.id] ?? m.balance) < 0)
   const toCharge = flights.filter((x) => x.state === 'offen')
   const mayCountersign = useCountersign()
@@ -151,7 +153,7 @@ function MoreTodo({ ledger }: { ledger: Ledger }) {
   const orders = ledger.payoutOrders.filter((o) => !o.lineId)
   const links: { label: string; hint: string; to?: string; onClick?: () => void }[] = [
     ...(expenses.length ? [{ label: `${expenses.length} Auslagen zur Prüfung`, hint: eur(expenses.reduce((n, x) => n + (ledger.receipts.find((r) => r.id === x.receiptId)?.amount ?? x.own?.doc.amount ?? 0), 0)), to: '/finanzen?tab=auslagen' }] : []),
-    ...(unpaid.length ? [{ label: `${unpaid.length} Rechnungen ohne Zahlung`, hint: eur(unpaid.reduce((n, r) => n + r.amount, 0)), to: '/finanzen?tab=rechnungen&status=ohne' }] : []),
+    ...(unpaid.length ? [{ label: `${unpaid.length} Rechnungen ohne Zahlung`, hint: eur(unpaid.reduce((n, r) => n + openOfReceipt(r), 0)), to: '/finanzen?tab=rechnungen&status=ohne' }] : []),
     ...(minus.length && can('billing.accounts.view') ? [{ label: `${minus.length} Mitglieder im Minus`, hint: eur(minus.reduce((n, m) => n + (ledger.balances[m.id] ?? m.balance), 0)), to: '/finanzen?tab=konten&filter=minus' }] : []),
     ...(toCharge.length && can('billing.flights.charge') ? [{ label: `${toCharge.length} Flüge zu verrechnen`, hint: eur(toCharge.reduce((n, x) => n + x.amount, 0)), to: '/bordbuch?nur=verrechnen' }] : []),
     ...(orders.length ? [{ label: orders.length === 1 ? `Zahlungsauftrag an ${members.find((m) => m.id === orders[0].memberId)?.name}` : `${orders.length} Zahlungsaufträge offen`, hint: eur(-orders.reduce((n, o) => n + o.amount, 0)), to: orders.length === 1 ? `/mitglieder/${orders[0].memberId}?tab=konto` : '/finanzen?tab=konten' }] : []),
@@ -238,10 +240,12 @@ function NewLine({ ledger, account, onClose }: { ledger: Ledger; account: string
   const [text, setText] = useState('')
   const [dir, setDir] = useState<'' | 'ein' | 'aus'>('')
   const [amount, setAmount] = useState('')
+  const { guarded } = useSession()
   const value = cents(amount)
-  const valid = !!acc && !!dir && text.trim() !== '' && value > 0 && date !== ''
+  const lack = dir === 'aus' ? cashLack(ledger, acc, value / 100) : null
+  const valid = !lack && !!acc && !!dir && text.trim() !== '' && value > 0 && date !== ''
   return (
-    <Drawer open title="Buchung erfassen" onClose={onClose} footer={<div className="flex justify-end gap-2"><Button onClick={onClose}>Abbrechen</Button><Button variant="primary" disabled={!valid} onClick={() => { ledger.addLine({ accountId: acc, date, text: text.trim(), amount: (dir === 'ein' ? value : -value) / 100 }); onClose() }}>Buchung erfassen</Button></div>}>
+    <Drawer open title="Buchung erfassen" onClose={onClose} footer={<div className="flex justify-end gap-2"><Button onClick={onClose}>Abbrechen</Button><Button variant="primary" disabled={!valid} onClick={() => guarded('billing.bank.manage', () => { ledger.addLine({ accountId: acc, date, text: text.trim(), amount: (dir === 'ein' ? value : -value) / 100 }); onClose() })}>Buchung erfassen</Button></div>}>
       <div className="space-y-4 text-sm">
         <Field label="Konto"><select aria-label="Konto" value={acc} onChange={(e) => setAcc(e.target.value)} className={`${field} w-full`}><option value="">Bitte wählen</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
         <Segmented value={dir} onChange={setDir} options={[{ value: 'aus', label: 'Ausgabe' }, { value: 'ein', label: 'Einnahme' }]} />
@@ -250,6 +254,7 @@ function NewLine({ ledger, account, onClose }: { ledger: Ledger; account: string
           <Field label="Betrag (€)"><input aria-label="Betrag" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${field} w-full text-right tabular-nums`} /></Field>
           <Field label="Buchungstext" className="col-span-2"><input aria-label="Buchungstext" value={text} onChange={(e) => setText(e.target.value)} className={`${field} w-full`} /></Field>
         </div>
+        {lack && <p className="text-bad">{lack}</p>}
       </div>
     </Drawer>
   )
@@ -263,6 +268,7 @@ function ImportStatement({ ledger, account, onClose }: { ledger: Ledger; account
   const accounts = ledger.accounts.filter((a) => !a.archived && a.kind !== 'bar')
   const [acc, setAcc] = useState(accounts.some((a) => a.id === account) ? account : '')
   const [file, setFile] = useState<PickedFile | null>(null)
+  const { guarded } = useSession()
   const rows = [
     { date: '2026-10-31', text: 'Habenzinsen 3. Quartal', amount: 18.4 },
     { date: '2026-10-31', text: 'Kontoführung Oktober', amount: -6.9 },
@@ -270,7 +276,7 @@ function ImportStatement({ ledger, account, onClose }: { ledger: Ledger; account
   const known = 3
   return (
     <Drawer open title="Kontoauszug importieren" onClose={onClose}
-      footer={<div className="flex justify-end gap-2"><Button onClick={onClose}>Abbrechen</Button><Button variant="primary" disabled={!acc || !file} onClick={() => { rows.forEach((r) => ledger.addLine({ accountId: acc, ...r })); ledger.notify(`${rows.length} Umsätze importiert, ${known} schon vorhanden`); onClose() }}>{rows.length} Umsätze importieren</Button></div>}>
+      footer={<div className="flex justify-end gap-2"><Button onClick={onClose}>Abbrechen</Button><Button variant="primary" disabled={!acc || !file} onClick={() => guarded('billing.bank.manage', () => { rows.forEach((r) => ledger.addLine({ accountId: acc, ...r })); ledger.notify(`${rows.length} Umsätze importiert, ${known} schon vorhanden`); onClose() })}>{rows.length} Umsätze importieren</Button></div>}>
       <div className="space-y-4 text-sm">
         <Field label="Konto"><select aria-label="Konto" value={acc} onChange={(e) => setAcc(e.target.value)} className={`${field} w-full`}><option value="">Bitte wählen</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
         <Field label="Datei (CAMT.053, MT940 oder CSV)"><FilePick file={file} onPick={setFile} /></Field>
@@ -293,10 +299,11 @@ function ImportStatement({ ledger, account, onClose }: { ledger: Ledger; account
  */
 function BulkConfirm({ items, ledger, onEdit, onClose }: { items: { line: BankLine; target: NonNullable<BankLine['suggestion']>['target'] }[]; ledger: Ledger; onEdit: (lineId: string) => void; onClose: () => void }) {
   const { persona } = useApp()
+  const { guarded } = useSession()
   const [off, setOff] = useState<string[]>([])
   const picked = items.filter((i) => !off.includes(i.line.id))
   const toggle = (id: string) => setOff(off.includes(id) ? off.filter((x) => x !== id) : [...off, id])
-  const confirm = () => {
+  const confirm = () => guarded('billing.bank.manage', () => {
     const transfers = picked.filter((i) => i.target.kind === 'umbuchung')
     const rest = picked.filter((i) => i.target.kind !== 'umbuchung')
     const linked = new Set<string>()
@@ -309,7 +316,7 @@ function BulkConfirm({ items, ledger, onEdit, onClose }: { items: { line: BankLi
     recordPayouts(rest, ledger, members.find((m) => m.id === persona.memberId)?.name ?? '')
     if (rest.length > 0) ledger.assignMany(rest.map((i) => ({ lineId: i.line.id, target: i.target })))
     onClose()
-  }
+  })
   return (
     <Drawer open title="Vorschläge übernehmen" onClose={onClose}
       footer={<Button variant="primary" size="lg" className="w-full" disabled={picked.length === 0} onClick={confirm}>{picked.length} von {items.length} zuordnen</Button>}>

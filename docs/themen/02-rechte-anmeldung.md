@@ -24,16 +24,14 @@
 ### Anmeldung und Geräte
 
 - Anmeldung mit E-Mail und Passwort oder per **QR-Code** mit einem bereits vertrauten Handy. Passwort zurücksetzen per Mail.
-- Ein Gerät ist **öffentlich**, bis der Benutzer ihm ausdrücklich vertraut. Anmeldung per QR ist immer öffentlich.
+- Ein Gerät ist **öffentlich**, bis der Benutzer ihm ausdrücklich vertraut (mit Bestätigung). Anmeldung per QR ist immer öffentlich.
 - **Öffentliche Geräte** melden nach Inaktivität (Standard 30 Minuten) und spätestens nach einer Höchstdauer (Standard 3 Stunden) ab, mit Warnung und sichtbarer Restzeit.
-- **Sensible Rechte** verlangen auf öffentlichen Geräten eine frische Bestätigung per Passwort oder QR (Standard 15 Minuten gültig). Bei QR zeigt der Bildschirm eine Zahl, die am Handy aus dreien gewählt wird; eine falsche Wahl macht den Code ungültig.
+- **Sensible Rechte** verlangen auf öffentlichen Geräten eine frische Bestätigung per Passwort oder QR (Standard 15 Minuten gültig). Gefragt wird erst bei der sensiblen Aktion, nicht vorab. Bei QR zeigt der Bildschirm eine Zahl, die am Handy aus dreien gewählt wird; eine falsche Wahl macht den Code ungültig.
 - Nach 5 falschen Passwörtern 5 Minuten Sperre.
 - Jeder sieht seine angemeldeten Geräte und kann sie einzeln abmelden.
 - Fristen, Sperre und QR-Anmeldung sind je Verein einstellbar.
 
 ## Stand Mock-up
 
-- Der Vorstand hat die fachlichen Rechte (Absetzpilot, Sportspringer, Tandem-Master) noch nicht als Standard; das Recht heißt dort „Sprungflüge fliegen“.
-- Zuweisungen lassen sich noch befristen (6 Monate, 1 Jahr, bis Datum).
-- Das Gewicht in der Mitgliederakte ist noch nach dem Namen der Funktion Pflicht, nicht nach dem Recht.
-- Einladung nur als Hinweis beim Anlegen; Fristen und QR-Anmeldung sind nicht einstellbar.
+- Rechte blenden nur aus, es gibt keine Prüfung auf einem Server.
+- Passwort zurücksetzen per Mail fehlt; die Einladung endet beim Link, die Seite zum Einrichten des Passworts gibt es nicht.

@@ -1,24 +1,18 @@
 import { useState } from 'react'
-import { Badge, Button, Card, Switch } from '../../ui'
+import { Link } from 'react-router-dom'
+import { useApp } from '../../state'
+import { Badge, Button, Card, Row, Section, Switch } from '../../ui'
 import { requirements } from './data'
 
 export default function Settings() {
-  const [flags, setFlags] = useState({ vouchers: true, tickets: true, redeem: true })
+  const { modules, can } = useApp()
   const [req, setReq] = useState(requirements)
-  const row = (k: keyof typeof flags, title: string, hint: string) => (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <div><div className="font-medium">{title}</div><div className="text-sm text-muted">{hint}</div></div>
-      <Switch checked={flags[k]} onChange={(v) => setFlags({ ...flags, [k]: v })} label={title} />
-    </div>
-  )
   return (
     <div className="grid max-w-4xl gap-5">
-      <Card className="divide-y divide-line p-5">
-        <h2 className="pb-2 font-semibold">Was der Shop anbietet</h2>
-        {row('vouchers', 'Gutscheine verkaufen', 'Karte „Gutschein“ und Seite „Gutscheine“ sind sichtbar')}
-        {row('tickets', 'Termine direkt buchen', 'Karte „Direkt buchen“ und Terminwahl sind sichtbar')}
-        {row('redeem', 'Gutscheine einlösen', 'Karte „Einlösen“ ist sichtbar')}
-      </Card>
+      <Section title="Was der Shop anbietet" action={can('settings.edit.system') && <Link to="/verein?tab=module" className="text-sm text-brand">Module</Link>}>
+        <Row label="Gutscheine verkaufen"><Badge tone={modules.voucherSale ? 'ok' : 'neutral'}>{modules.voucherSale ? 'ein' : 'aus'}</Badge></Row>
+        <Row label="Termine direkt buchen"><Badge tone={modules.ticketSale ? 'ok' : 'neutral'}>{modules.ticketSale ? 'ein' : 'aus'}</Badge></Row>
+      </Section>
 
       <Card className="p-5">
         <h2 className="mb-3 font-semibold">Pflichtangaben beim Bezahlen</h2>

@@ -1,12 +1,17 @@
-import { DEFAULT_CATALOG, DEFAULT_REVIVE, seedTickets, seedVouchers, type CatalogItem, type ReviveSettings, type Ticket, type Voucher } from './pages/tickets/data'
+import { seedJumpCards, type JumpCard, DEFAULT_CATALOG, DEFAULT_SALE_RULES, type SaleRules, seedTickets, seedVouchers, type CatalogItem, type Ticket, type Voucher } from './pages/tickets/data'
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { initialCostCenters, members, registerMember, type Jumper, type Member } from './data'
-import { F, FUNCTIONS, permissionsFor, seedGrants, type Assignment, type FunctionDef, type Grants, type Permission } from './permissions'
+import { aircraft, initialCostCenters, members, registerMember, type Jumper, type Member } from './data'
+import { F, FUNCTIONS, permissionArea, permissionsFor, seedGrants, type Assignment, type FunctionDef, type Grants, type Permission } from './permissions'
+import { DEFAULT_TANDEM_COST, type TandemCost } from './pages/tickets/reserve'
+import { DEFAULT_AIRCRAFT_RULES, DEFAULT_COUNTRY, DEFAULT_SECURITY, type AircraftRules, type CountryProfile, type SecuritySettings } from './clubConfig'
+import type { MailSettings } from './pages/club/mails'
 import { flightUmlage, shareAmounts, useLedger, type InternalPosting, type Ledger, type PaymentEvent } from './pages/finance/ledger'
 import { payTicket, payVoucher } from './pages/tickets/payments'
-import { docStateOf, seedMemberDocs, type MemberDoc, type MemberDocView } from './pages/members/memberDocs'
-import { DEFAULT_MODULES, type ModulesConfig } from './modules'
-import { DEFAULT_KINDS, rateFor, splitFor as splitOf, type OperationKind } from './kinds'
+import { dutyStates, dutyText, initialDocTypes, initialRequirements, seedMemberDocs, viewDocs, type DocType, type DutyState, type MemberDoc, type MemberDocView, type Requirements } from './pages/members/memberDocs'
+import { seedInvites, type Invite } from './pages/members/invite'
+import { areaOn, DEFAULT_MODULES, type ModulesConfig } from './modules'
+import { DEFAULT_KINDS, isoOf, rateFor, splitFor as splitOf, type OperationKind } from './kinds'
+import { entryKey, type Counters } from './pages/logbook/sequence'
 import { DEFAULT_AFP_CONFIG, type AfpConfig } from './pages/afp/config'
 import { details as seedDetails, seedPaxLimits, type Detail, type PaxLimits } from './pages/aircraft/data'
 import { DEFAULT_SETTINGS, seedBookings, seedDays, tandemJumper, type ManifestDay, type ManifestSettings, type TandemBooking } from './pages/manifest/data'
@@ -16,11 +21,11 @@ import { defaultClub, defaultLayout, designFrom, initialApplications, initialFee
 export type Perm = Permission
 export interface Persona { id: string; label: string; role: string; memberId: string; functions: string[]; perms: Set<string> }
 export const TODAY_ISO = '2026-11-07'
-/** Function assignments with validity, like `user_functions`. */
+/** Which functions a person has. */
 export const initialAssignments: Record<string, Assignment[]> = {
   m1: [{ fn: F.SPORT_JUMPER }],
   m2: [{ fn: F.SPORT_JUMPER }, { fn: F.SKYDIVE_PILOT }, { fn: F.PILOT }, { fn: F.CHAIRMAN }],
-  m3: [{ fn: F.TANDEM_MASTER, until: '2027-06-30' }, { fn: F.AUDITOR }],
+  m3: [{ fn: F.TANDEM_MASTER }, { fn: F.SPORT_JUMPER }, { fn: F.AUDITOR }],
   m4: [{ fn: F.SPORT_JUMPER }, { fn: F.TANDEM_MASTER }],
   m5: [{ fn: F.PILOT }, { fn: F.FLIGHT_INSTRUCTOR }, { fn: F.TREASURER }],
   m6: [], m7: [{ fn: F.SPORT_JUMPER }], m8: [{ fn: F.MANIFEST_COORDINATOR }], m9: [],
@@ -39,16 +44,19 @@ export const flightNo = (loads: Load[], l: Load) => loads.filter((x) => x.dayId 
 export const sportJumper = (m: Member, kg?: number, price = DEFAULT_SETTINGS.sportPrice): Jumper => ({ id: `s-${m.id}`, memberId: m.id, name: m.name, kind: 'sport', price, weight: kg })
 
 /** Result of the pilot's AFP (Abbreviated Flight Plan), made at the aircraft. The manifest only sees this result. */
-export interface AfpData { /** Reserve in minutes at the time of the release. */ reserveMin?: number; /** Flight time to the alternate in minutes at the time of the release. */ alternateMin?: number; pilotId: string; pilotKg: number; pax: { id: number; name: string; kg: number }[]; bag: number; fuelL: number; planned: number; kind: string; /** Fuel filled before the flight and what was done to the tank: they go into the Bordbuch entry when the flight is done. */ fuelSupply?: Supply; fuelAdjust?: FuelAdjust }
+export interface AfpData { /** The load of the manifest when it was released: shows whether it changed since. */ loadPax?: { name: string; kg: number }[]; /** Reserve in minutes at the time of the release. */ reserveMin?: number; /** Flight time to the alternate in minutes at the time of the release. */ alternateMin?: number; pilotId: string; pilotKg: number; pax: { id: number; name: string; kg: number }[]; bag: number; fuelL: number; planned: number; kind: string; /** Fuel filled before the flight and what was done to the tank: they go into the Bordbuch entry when the flight is done. */ fuelSupply?: Supply; fuelAdjust?: FuelAdjust }
 /** The four times of a flight, logged one after another (HH:MM). Block time and flight time are derived, never typed. */
 export interface FlightTimes { off?: string; to?: string; ld?: string; on?: string }
 /** The pilot's release: signature (image), time, the PDF that went to the pilot by mail. The pre-flight check was confirmed with it. */
 export interface AfpRelease { signature: string; signedAt: string; pdf: string; mailedTo: string }
-export interface AfpResult { key: string; pilot: string; fuelL: number; tow: number; arm: number; enduranceMin: number; status: 'Freigegeben' | 'Gelandet'; releasedAt: string; data?: AfpData; times?: FlightTimes; release?: AfpRelease }
+export interface AfpResult { key: string; pilot: string; fuelL: number; tow: number; arm: number; enduranceMin: number; status: 'Freigegeben' | 'Gelandet'; releasedAt: string; data?: AfpData; times?: FlightTimes; release?: AfpRelease; /** A released plan that was replaced: why. */ replacedBy?: string }
 
 // ---------- Reservations (a reserved aircraft is a flight to prepare) ----------
 /** `from` and `to` are absolute hours since 00:00 of day 0 (07.11.2026), so a reservation can span several days. */
 export interface Reservation { id: number; aircraft: string; from: number; to: number; who: string; memberId?: string; label: string; priority?: boolean; standby?: boolean }
+/** A reservation on standby moves up as soon as nothing is in its way any more; the earliest entered one first. */
+const promoted = (all: Reservation[]) => [...all].filter((r) => r.standby).sort((a, b) => a.id - b.id)
+  .reduce((list, w) => (list.some((r) => r.id !== w.id && !r.standby && r.aircraft === w.aircraft && r.from < w.to && r.to > w.from) ? list : list.map((r) => (r.id === w.id ? { ...r, standby: false } : r))), all)
 const seedReservations: Reservation[] = [
   { id: 1, aircraft: 'OE-DZA', from: 9, to: 17, who: 'Sprungbetrieb', label: 'Sprungtag', priority: true },
   { id: 5, aircraft: 'OE-DZA', from: 33, to: 41, who: 'Sprungbetrieb', label: 'Sprungtag', priority: true },
@@ -73,7 +81,7 @@ export const defaultProfile = (name: string): Profile => {
 // ---------- History of a member: only what matters for the administration ----------
 // Forms (applications), personal data changes and membership changes. Check-ins and bookings on the Betriebskonto are NOT part of it.
 export const NOW_ISO = '2026-11-07 10:15'
-export interface HistoryEvent { id: number; memberId: string; at: string; type: 'Stammdaten' | 'Mitgliedschaft'; text: string; details?: string[]; by: string
+export interface HistoryEvent { id: number; memberId: string; at: string; type: 'Stammdaten' | 'Mitgliedschaft' | 'Funktionen'; text: string; details?: string[]; by: string
   /** The form this change came from. A membership change has either a form or an exception. */
   appId?: string
   /** Done without a form as the exception: from when and why. */
@@ -88,16 +96,17 @@ const FIELD_LABEL: Record<string, string> = { first: 'Vorname', last: 'Nachname'
 // ---------- Bordbuch ----------
 /** A missing receipt is allowed, but only with a reason. Oil needs none (`entfaellt`): it is only tracked. */
 export type Rcpt = { state: 'ja' } | { state: 'fehlt' } | { state: 'grund'; reason: string } | { state: 'entfaellt' }
-export interface Supply { amount: number; receipt: Rcpt; /** The invoice kept in Finanzen (with its sum and price per liter). */ receiptId?: string; /** Fuel: filled before or after the flight. */ when?: 'vor' | 'nach' }
+export interface Supply { amount: number; receipt: Rcpt; /** The invoice kept in Finanzen (with its sum and price per liter). */ receiptId?: string; /** Fuel: filled before or after the flight. */ when?: 'vor' | 'nach'; /** kg per liter at the pump. */ density?: number }
 /** The tank changed in an exception of an entry: fuel taken out (de-fueling) or the content set by hand (`korrektur`, `liters` is the new content, with the reason). */
 export interface FuelAdjust { kind: 'defuel' | 'korrektur'; liters: number; reason?: string }
 /** `afp`: 'ja' = made through an AFP, 'alt' = before the AFP existed, anything else = the reason it was done without. */
-export interface LogEntry { id: number; aircraft: string; times?: FlightTimes; blockMin?: number; afp?: string; date: string; pilot: string; kind: string; from: string; to: string; minutes: number; landings: number; fuel?: Supply; fuelAdjust?: FuelAdjust; oil?: Supply }
+/** `pilot` pays; in a training flight it is the student and `instructor` is set. */
+export interface LogEntry { instructor?: string; counters?: Counters; notes?: string; defect?: string; defectDone?: boolean; id: number; aircraft: string; times?: FlightTimes; blockMin?: number; afp?: string; date: string; pilot: string; kind: string; from: string; to: string; minutes: number; landings: number; fuel?: Supply; fuelAdjust?: FuelAdjust; oil?: Supply }
 
 const seedEntries: LogEntry[] = [
-  { id: 4, aircraft: 'OE-KFR', afp: 'alt', date: '03.11.2026', pilot: 'Anna Berger', kind: 'Charter', from: 'LOLW', to: 'LOLW', minutes: 95, landings: 2 },
+  { id: 4, aircraft: 'OE-KFR', counters: { hobbs: 2310.8 }, afp: 'alt', date: '03.11.2026', pilot: 'Anna Berger', kind: 'Charter', from: 'LOLW', to: 'LOLW', minutes: 95, landings: 2 },
   { id: 3, aircraft: 'OE-DZA', afp: 'alt', date: '31.10.2026', pilot: 'Bernd Huber', kind: 'Sprungbetrieb', from: 'LOLW', to: 'LOLW', minutes: 372, landings: 14, fuel: { amount: 85, receipt: { state: 'ja' } }, oil: { amount: 0.5, receipt: { state: 'entfaellt' } } },
-  { id: 2, aircraft: 'OE-DZA', afp: 'alt', date: '24.10.2026', pilot: 'Eva Steiner', kind: 'Schulung', from: 'LOLW', to: 'LOLW', minutes: 65, landings: 6 },
+  { id: 2, aircraft: 'OE-DZA', afp: 'alt', date: '24.10.2026', pilot: 'Anna Berger', instructor: 'Eva Steiner', kind: 'Schulung', from: 'LOLW', to: 'LOLW', minutes: 65, landings: 6 },
   { id: 1, aircraft: 'OE-DZA', afp: 'alt', date: '17.10.2026', pilot: 'Bernd Huber', kind: 'Sprungbetrieb', from: 'LOLW', to: 'LOLW', minutes: 301, landings: 11, fuel: { amount: 62, receipt: { state: 'fehlt' } } },
 ]
 
@@ -114,7 +123,7 @@ const historicEntries: LogEntry[] = (() => {
     const off = 17 * 60 - j * 50
     const supply = (amount: number): Supply => ({ amount, receipt: i % 13 === 0 ? { state: 'fehlt' } : i % 9 === 0 ? { state: 'grund', reason: 'Vereinstankstelle, kein Beleg' } : { state: 'ja' } })
     out.push({
-      id: 100 + i, aircraft: kind === 'Sprungbetrieb' ? 'OE-DZA' : 'OE-KFR', afp: 'alt', pilot: pilots[(i + day) % 4], kind, from: 'LOLW', to: 'LOLW', minutes, landings: kind === 'Sprungbetrieb' ? 1 : kind === 'Schulung' ? 5 : 2,
+      id: 100 + i, aircraft: kind === 'Sprungbetrieb' ? 'OE-DZA' : 'OE-KFR', afp: 'alt', pilot: kind === 'Schulung' ? 'Anna Berger' : pilots[(i + day) % 4], instructor: kind === 'Schulung' ? 'Eva Steiner' : undefined, kind, from: 'LOLW', to: 'LOLW', minutes, landings: kind === 'Sprungbetrieb' ? 1 : kind === 'Schulung' ? 5 : 2,
       date: `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`,
       times: { off: hm(off), to: hm(off + 5), ld: hm(off + 5 + minutes), on: hm(off + 10 + minutes) }, blockMin: minutes + 10,
       fuel: j % 4 === 3 ? supply(40 + (i % 5) * 10) : undefined, oil: i % 17 === 0 ? { amount: 0.5, receipt: { state: 'entfaellt' } } : undefined,
@@ -128,6 +137,7 @@ const historicEntries: LogEntry[] = (() => {
 export interface FlightCharge {
   id: string; logId?: number; date: string; aircraft: string; pilot: string; kind: string; minutes: number; amount: number
   split: { who: string; memberId?: string; costCenterId?: string; percent: number }[]; state: 'offen' | 'verrechnet'
+  /** Charges that were taken back, newest first. */ reversed?: { at: string; by: string; reason: string }[]
 }
 export const memberIdByName = (n: string) => members.find((m) => m.name === n)?.id
 /** Seed data only: the booking and price of the first flights come from the default kinds. The live ones come from the club's kinds. */
@@ -137,7 +147,7 @@ const SEED_RATE = 5.15
 const seedFlights: FlightCharge[] = [
   { id: 'f1', logId: 3, date: '31.10.', aircraft: 'OE-DZA', pilot: 'Bernd Huber', kind: 'Sprungbetrieb', minutes: 372, amount: 372 * SEED_RATE, split: seedSplit('Sprungbetrieb', 'Bernd Huber'), state: 'offen' },
   { id: 'f4', logId: 4, date: '03.11.', aircraft: 'OE-KFR', pilot: 'Anna Berger', kind: 'Charter', minutes: 95, amount: 95 * SEED_RATE, split: [{ who: 'Betriebskonto Anna Berger', memberId: 'm1', percent: 60 }, { who: 'Betriebskonto David Gruber', memberId: 'm4', percent: 40 }], state: 'offen' },
-  { id: 'f2', logId: 2, date: '24.10.', aircraft: 'OE-DZA', pilot: 'Eva Steiner', kind: 'Schulung', minutes: 65, amount: 65 * SEED_RATE, split: seedSplit('Schulung', 'Eva Steiner'), state: 'verrechnet' },
+  { id: 'f2', logId: 2, date: '24.10.', aircraft: 'OE-DZA', pilot: 'Anna Berger', kind: 'Schulung', minutes: 65, amount: 65 * SEED_RATE, split: seedSplit('Schulung', 'Anna Berger'), state: 'verrechnet' },
   { id: 'f3', logId: 1, date: '17.10.', aircraft: 'OE-DZA', pilot: 'Bernd Huber', kind: 'Sprungbetrieb', minutes: 301, amount: 301 * SEED_RATE, split: seedSplit('Sprungbetrieb', 'Bernd Huber'), state: 'verrechnet' },
 ]
 /** "31.10." of a flight → ISO of the running year (the dummy's flights are all of this year). */
@@ -158,8 +168,10 @@ interface App {
   assignments: Record<string, Assignment[]>; setAssignments: (a: Record<string, Assignment[]>) => void
   checkedIn: string[]; toggleCheckIn: (memberId: string, on?: boolean) => void
   weights: Record<string, number>; setWeight: (memberId: string, kg: number) => void
-  entries: LogEntry[]; addEntry: (e: LogEntry) => void; patchEntry: (id: number, p: Partial<LogEntry>) => void
+  entries: LogEntry[]; addEntry: (e: LogEntry) => void
+  /** Changes an entry; the charge that is still open follows (minutes, kind, pilot, aircraft price of the day). */ patchEntry: (id: number, p: Partial<LogEntry>) => void
   flights: FlightCharge[]; chargeFlights: (ids: string[]) => void
+  /** Takes back the charge of a flight on every Betriebskonto and cost center: the entry is open again. */ reverseFlight: (id: string, reason: string) => void
   /** The treasurer corrects who pays (before the flight is charged). */
   patchFlight: (id: string, p: Partial<Pick<FlightCharge, 'split'>>) => void
   apps: Application[]; setApps: (a: Application[]) => void
@@ -171,8 +183,8 @@ interface App {
   addHistory: (memberId: string, type: HistoryEvent['type'], text: string, opts?: Pick<HistoryEvent, 'details' | 'appId' | 'exception'>) => void
   /** Changes the membership and writes it into the history. `how` says why or through which form. */
   changeMembership: (memberId: string, typeId: string, opts?: Pick<HistoryEvent, 'details' | 'appId' | 'exception'> & { text?: string }) => void
-  /** Creates a person WITHOUT a form (the exception): roster entry, profile, membership and a history entry with the reason. */
-  addMember: (m: Member, typeId: string, profile: Partial<Profile>, exception: { from: string; reason: string }) => void
+  /** Creates a person: roster entry, profile, membership. Without a form (the exception) the history says so with the reason. */
+  addMember: (m: Member, typeId: string, profile: Partial<Profile>, exception?: { from: string; reason: string }) => void
   fees: Fee[]; setFees: (f: Fee[]) => void
   /** The club data: one place, used by all forms, PDFs and invoices. */
   club: ClubData; setClub: (c: ClubData) => void
@@ -189,19 +201,22 @@ interface App {
   /** Voucher and ticket kinds with their versioned prices, and what was sold. */
   catalog: CatalogItem[]; setCatalog: (c: CatalogItem[]) => void
   vouchers: Voucher[]; setVouchers: (fn: (v: Voucher[]) => Voucher[]) => void
-  /** [Entwurf] Club setting: when expired and forfeited vouchers can be reactivated, fee and new validity. */
-  revive: ReviveSettings; setRevive: (s: ReviveSettings) => void
+  /** Rules of the sale: until when a guest may move, from what age a voucher counts as old. */
+  saleRules: SaleRules; setSaleRules: (r: SaleRules) => void
+  jumpCards: JumpCard[]; setJumpCards: (fn: (c: JumpCard[]) => JumpCard[]) => void
   tickets: Ticket[]; setTickets: (fn: (t: Ticket[]) => Ticket[]) => void
   /** Documents of the members (licence, medical ...) with their state of today; a newer one can be presented and checked. */
   docsOf: (memberId: string) => MemberDocView[]
   setMemberDocs: (memberId: string, fn: (docs: MemberDoc[]) => MemberDoc[]) => void
   afps: Record<string, AfpResult>; setAfp: (r: AfpResult) => void
+  /** Released plans that were replaced, newest first, and the step that replaces one: the flight needs a new release. */
+  afpOld: Record<string, AfpResult[]>; replaceAfp: (key: string, reason: string) => void
   /** Operation kinds of the club with price and booking, and what a flight of a kind is booked to. */
   kinds: OperationKind[]; setKinds: (k: OperationKind[]) => void
-  splitFor: (kind: string, pilot: string) => FlightCharge['split']; rateOf: (kind: string, reg: string) => number
+  splitFor: (kind: string, pilot: string, iso?: string) => FlightCharge['split']; rateOf: (kind: string, reg: string, iso?: string) => number
   /** Club wide switches of the AFP (on or off, evidence, mail, reserve). */
   afpConfig: AfpConfig; setAfpConfig: (c: AfpConfig) => void
-  /** Which operations the club runs (Skydive, Charterbetrieb); at least one is on. */
+  /** The modules and parts the club uses. */
   modules: ModulesConfig; setModules: (m: ModulesConfig) => void
   /** Weight thresholds of the jump aircraft (by aircraft id), set in the aircraft details. */
   /** Per aircraft: master data, mass and balance, maintenance, components, documents. */
@@ -226,7 +241,27 @@ interface App {
   /** Current function names and permissions of any member (derived from assignments and live grants). */
   functionNames: (memberId: string) => string[]
   hasFunction: (memberId: string, fn: string) => boolean
+  /** The member has the permission and no function that gives it rests. */
   memberCan: (memberId: string, perm: Perm) => boolean
+  memberHolds: (memberId: string, perm: Perm) => boolean
+  /** Fristen of public devices, the lock and the QR sign-in. */
+  security: SecuritySettings; setSecurity: (s: SecuritySettings) => void
+  /** Defaults of the country: tax areas, deadlines, export, statutory limits. */
+  country: CountryProfile; setCountry: (c: CountryProfile) => void
+  /** Warning levels of the aircraft and the limits of reservations. */
+  aircraftRules: AircraftRules; setAircraftRules: (r: AircraftRules) => void
+  mailSettings: MailSettings; setMailSettings: (m: MailSettings) => void
+  /** Document types and what each function needs. */
+  docTypes: DocType[]; setDocTypes: (t: DocType[]) => void
+  requirements: Requirements; setRequirements: (r: Requirements) => void
+  docsOfAll: () => MemberDocView[]
+  /** Where a member stands with the documents their functions need. */
+  dutiesOf: (memberId: string) => DutyState[]
+  /** The member holds this permission, but the function that gives it rests: why. */
+  restReason: (memberId: string, perm: Perm) => string | undefined
+  invites: Record<string, Invite>; setInvite: (memberId: string, i: Invite | undefined) => void
+  /** What one tandem costs the club to fly: the base of the reserve for open tickets and vouchers. */
+  tandemCost: TandemCost; setTandemCost: (c: TandemCost) => void
   ledger: Ledger
 }
 const Ctx = createContext<App | null>(null)
@@ -237,6 +272,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [grants, setGrants] = useState<Grants>(seedGrants)
   const [assignments, setAssignments] = useState(initialAssignments)
   const [functions, setFunctions] = useState<FunctionDef[]>(FUNCTIONS)
+  const [security, setSecurity] = useState<SecuritySettings>(DEFAULT_SECURITY)
+  const [tandemCost, setTandemCost] = useState<TandemCost>(DEFAULT_TANDEM_COST)
+  const [country, setCountry] = useState<CountryProfile>(DEFAULT_COUNTRY)
+  const [aircraftRules, setAircraftRules] = useState<AircraftRules>(DEFAULT_AIRCRAFT_RULES)
+  const [mailSettings, setMailSettings] = useState<MailSettings>({})
+  const [docTypes, setDocTypes] = useState<DocType[]>(initialDocTypes)
+  const [requirements, setRequirements] = useState<Requirements>(initialRequirements)
+  const [invites, setInvites] = useState<Record<string, Invite>>(seedInvites)
   const fnName = (code: string) => functions.find((f) => f.code === code)?.name ?? code
   const [checkedIn, setCheckedIn] = useState<string[]>(['m1', 'm2', 'm4', 'm7'])
   const [weights, setWeights] = useState<Record<string, number>>(() => Object.fromEntries(members.filter((m) => m.weight).map((m) => [m.id, m.weight!])))
@@ -265,10 +308,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [bookings, setBookings] = useState<TandemBooking[]>(seedBookings)
   const [catalog, setCatalog] = useState<CatalogItem[]>(DEFAULT_CATALOG)
   const [vouchers, setVouchers] = useState<Voucher[]>(seedVouchers)
-  const [revive, setRevive] = useState<ReviveSettings>(DEFAULT_REVIVE)
+  const [jumpCards, setJumpCards] = useState<JumpCard[]>(seedJumpCards)
+  const [saleRules, setSaleRules] = useState<SaleRules>(DEFAULT_SALE_RULES)
   const [tickets, setTickets] = useState<Ticket[]>(seedTickets)
   const [memberDocs, setMemberDocsState] = useState<Record<string, MemberDoc[]>>(seedMemberDocs)
   const [afps, setAfps] = useState<Record<string, AfpResult>>({})
+  const [afpOld, setAfpOld] = useState<Record<string, AfpResult[]>>({})
   const [kinds, setKinds] = useState<OperationKind[]>(DEFAULT_KINDS)
   const [afpConfig, setAfpConfig] = useState<AfpConfig>(DEFAULT_AFP_CONFIG)
   const [modules, setModules] = useState<ModulesConfig>(DEFAULT_MODULES)
@@ -289,17 +334,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
   const ledger = useLedger(onPayment, seedInternal)
   const me = members.find((m) => m.id === personaId)!
-  const myAssignments = (assignments[personaId] ?? []).filter((x) => !x.until || x.until >= TODAY_ISO)
+  const fnOn = (code: string) => areaOn(modules, functions.find((f) => f.code === code)?.area)
+  const heldBy = (id: string) => (assignments[id] ?? []).filter((a) => fnOn(a.fn))
+  /** Functions and permissions of a module that is off are gone while it is off. */
+  const permsOf = (id: string) => new Set([...permissionsFor(heldBy(id), grants)].filter((c) => areaOn(modules, permissionArea(c))))
+  const docsOf = (id: string) => viewDocs(memberDocs[id] ?? [], docTypes, TODAY_ISO)
+  const dutiesOf = (id: string) => dutyStates(heldBy(id).map((a) => a.fn), requirements, docsOf(id), docTypes)
+  const restReason = (id: string, p: Perm) => { const d = dutiesOf(id).find((x) => x.rests && (grants[x.fn] ?? []).includes(p)); return d && dutyText(d) }
+  const myAssignments = heldBy(personaId)
   const persona: Persona = {
     id: personaId, memberId: personaId, functions: myAssignments.map((x) => x.fn),
     role: myAssignments.map((x) => fnName(x.fn)).join(', ') || 'Mitglied',
     label: `${me.name} (${myAssignments.map((x) => fnName(x.fn)).join(', ') || 'Mitglied'})`,
-    perms: permissionsFor(assignments[personaId] ?? [], grants, TODAY_ISO),
+    perms: permsOf(personaId),
   }
 
   return (
     <Ctx.Provider value={{
-      persona, setPersonaId, grants, setGrants, assignments, setAssignments, functions, fnName,
+      persona, setPersonaId, grants, setGrants, assignments, setAssignments, functions: functions.filter((f) => areaOn(modules, f.area)), fnName,
+      security, setSecurity, tandemCost, setTandemCost, country, setCountry, aircraftRules, setAircraftRules, mailSettings, setMailSettings, docTypes, setDocTypes, requirements, setRequirements,
+      docsOfAll: () => Object.keys(memberDocs).flatMap(docsOf), dutiesOf, restReason,
+      invites, setInvite: (id, i) => setInvites((all) => { const next = { ...all }; if (i) next[id] = i; else delete next[id]; return next }),
       addFunction: (f, copyFrom) => {
         const code = `fn-${Date.now()}`
         setFunctions((all) => [...all, { code, ...f }])
@@ -317,10 +372,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       weights, setWeight: (id, kg) => setWeights((w) => ({ ...w, [id]: kg })),
       entries,
       addEntry: (e) => {
-        setEntries((es) => [e, ...es])
-        setFlights((fs) => [{ id: `f-${e.id}`, logId: e.id, date: e.date.slice(0, 6), aircraft: e.aircraft, pilot: e.pilot, kind: e.kind, minutes: e.minutes, amount: e.minutes * rateFor(kinds, e.kind, e.aircraft), split: splitOf(kinds, (id) => ledger.costCenters.find((c) => c.id === id)?.name ?? id, memberIdByName, e.kind, e.pilot), state: 'offen' }, ...fs])
+        setEntries((es) => [e, ...es].sort((a, b) => entryKey(b).localeCompare(entryKey(a))))
+        // The hours and landings of an aircraft come from its Bordbuch.
+        const ac = aircraft.find((a) => a.reg === e.aircraft)
+        if (ac) setAircraftDataState((all) => ({ ...all, [ac.id]: { ...all[ac.id], hours: Math.round((all[ac.id].hours + e.minutes / 60) * 100) / 100, landings: all[ac.id].landings + e.landings } }))
+        setFlights((fs) => [{ id: `f-${e.id}`, logId: e.id, date: e.date.slice(0, 6), aircraft: e.aircraft, pilot: e.pilot, kind: e.kind, minutes: e.minutes, amount: e.minutes * rateFor(kinds, e.kind, e.aircraft, isoOf(e.date)), split: splitOf(kinds, (id) => ledger.costCenters.find((c) => c.id === id)?.name ?? id, memberIdByName, e.kind, e.pilot, isoOf(e.date)), state: 'offen' }, ...fs])
       },
-      patchEntry: (id, p) => setEntries((es) => es.map((e) => (e.id === id ? { ...e, ...p } : e))),
+      patchEntry: (id, p) => {
+        setEntries((es) => es.map((e) => (e.id === id ? { ...e, ...p } : e)))
+        const old = entries.find((e) => e.id === id)
+        if (!old || (p.minutes === undefined && p.landings === undefined)) return
+        const minutes = p.minutes ?? old.minutes
+        const ac = aircraft.find((a) => a.reg === old.aircraft)
+        if (ac) setAircraftDataState((all) => ({ ...all, [ac.id]: { ...all[ac.id], hours: Math.round((all[ac.id].hours + (minutes - old.minutes) / 60) * 100) / 100, landings: all[ac.id].landings + (p.landings ?? old.landings) - old.landings } }))
+        setFlights((fs) => fs.map((f) => (f.logId === id && f.state === 'offen' ? { ...f, minutes, amount: minutes * rateFor(kinds, f.kind, f.aircraft, isoOf(old.date)) } : f)))
+      },
       flights,
       patchFlight: (id, p) => setFlights((fs) => fs.map((f) => (f.id === id && f.state === 'offen' ? { ...f, ...p } : f))),
       chargeFlights: (ids) => {
@@ -333,6 +399,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (umlage) ledger.postInternal(umlage)
         }
         setFlights((fs) => fs.map((f) => (ids.includes(f.id) ? { ...f, state: 'verrechnet' } : f)))
+      },
+      reverseFlight: (id, reason) => {
+        const f = flights.find((x) => x.id === id && x.state === 'verrechnet')
+        if (!f) return
+        const back = shareAmounts(f.amount, f.split.map((s) => s.percent))
+        for (const [i, s] of f.split.entries()) if (s.memberId) ledger.charge(s.memberId, -back[i], `Storno Flug ${f.date} ${f.aircraft}: ${reason}`)
+        ledger.reverseInternal(`ip-${f.id}`, reason)
+        setFlights((fs) => fs.map((x) => (x.id === id ? { ...x, state: 'offen', reversed: [{ at: TODAY_ISO, by: me.name, reason }, ...(x.reversed ?? [])] } : x)))
       },
       apps, setApps, forms, setForms, fees, setFees, club, setClub, layout, setLayout, branding,
       profileOf: (id) => profiles[id] ?? defaultProfile(members.find((m) => m.id === id)?.name ?? ''),
@@ -357,25 +431,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setMemberTypes((t) => ({ ...t, [m.id]: typeId }))
         setProfiles((all) => ({ ...all, [m.id]: { ...defaultProfile(m.name), ...profile } }))
         const t = types.find((x) => x.id === typeId)?.name ?? ''
-        setHistory((h) => [{ id: Date.now() + Math.random(), memberId: m.id, at: NOW_ISO, type: 'Mitgliedschaft', text: `Ohne Formular angelegt: ${t}`, details: profile.email ? [`E-Mail: ${profile.email}`] : undefined, exception: { ...exception, created: true }, by: me.name }, ...h])
+        if (exception) setHistory((h) => [{ id: Date.now() + Math.random(), memberId: m.id, at: NOW_ISO, type: 'Mitgliedschaft', text: `Ohne Formular angelegt: ${t}`, details: profile.email ? [`E-Mail: ${profile.email}`] : undefined, exception: { ...exception, created: true }, by: me.name }, ...h])
       },
       setProfile: (id, p) => setProfiles((all) => ({ ...all, [id]: { ...(all[id] ?? defaultProfile(members.find((m) => m.id === id)?.name ?? '')), ...p } })), ledger,
-      loads, setLoads: (fn) => setLoads(fn), settings, setSettings, days, setDays: (fn) => setDays(fn), bookings, setBookings: (fn) => setBookings(fn), catalog, setCatalog, vouchers, setVouchers: (fn) => setVouchers(fn), revive, setRevive, tickets, setTickets: (fn) => setTickets(fn),
-      docsOf: (id) => (memberDocs[id] ?? []).map((d) => ({ ...d, state: docStateOf(d.expires, TODAY_ISO) })),
+      loads, setLoads: (fn) => setLoads(fn), settings, setSettings, days, setDays: (fn) => setDays(fn), bookings, setBookings: (fn) => setBookings(fn), catalog, setCatalog, vouchers, setVouchers: (fn) => setVouchers(fn), saleRules, setSaleRules, jumpCards, setJumpCards: (fn) => setJumpCards(fn), tickets, setTickets: (fn) => setTickets(fn),
+      docsOf,
       setMemberDocs: (id, fn) => setMemberDocsState((all) => ({ ...all, [id]: fn(all[id] ?? []) })),
-      afps, setAfp: (r) => setAfps((a) => ({ ...a, [r.key]: r })),
-      afpConfig, setAfpConfig, modules, setModules, kinds, setKinds, rateOf: (k, reg) => rateFor(kinds, k, reg),
-      splitFor: (k, pilot) => splitOf(kinds, (id) => ledger.costCenters.find((c) => c.id === id)?.name ?? id, memberIdByName, k, pilot),
+      afps, setAfp: (r) => setAfps((a) => ({ ...a, [r.key]: r })), afpOld,
+      replaceAfp: (key, reason) => {
+        const cur = afps[key]
+        if (!cur) return
+        setAfpOld((all) => ({ ...all, [key]: [{ ...cur, replacedBy: reason }, ...(all[key] ?? [])] }))
+        setAfps((all) => { const { [key]: _gone, ...rest } = all; return rest })
+      },
+      afpConfig, setAfpConfig, modules, setModules, kinds, setKinds, rateOf: (k, reg, iso) => rateFor(kinds, k, reg, iso),
+      splitFor: (k, pilot, iso) => splitOf(kinds, (id) => ledger.costCenters.find((c) => c.id === id)?.name ?? id, memberIdByName, k, pilot, iso),
       aircraftData, setAircraftData: (id, fn) => setAircraftDataState((all) => ({ ...all, [id]: fn(all[id]) })), docVersioning, setDocVersioning,
       paxLimits, setPaxLimits: (id, l) => setPaxLimitsState((all) => ({ ...all, [id]: l })),
-      reservations, setReservations,
+      reservations, setReservations: (r) => setReservations(promoted(r)),
       restFuel, setRestFuel: (reg, l) => setRestFuelState((r) => ({ ...r, [reg]: l })),
       types, setTypes, patterns, setPatterns, typeOf,
       setMemberType: (id, typeId) => setMemberTypes((t) => ({ ...t, [id]: typeId })),
       typeAccount, setTypeAccount: (id, on) => setTypes((ts) => ts.map((t) => (t.id === id ? { ...t, account: on } : t))),
-      functionNames: (id) => (assignments[id] ?? []).filter((a) => !a.until || a.until >= TODAY_ISO).map((a) => fnName(a.fn)),
-      hasFunction: (id, fn) => (assignments[id] ?? []).some((a) => a.fn === fn && (!a.until || a.until >= TODAY_ISO)),
-      memberCan: (id, p) => permissionsFor(assignments[id] ?? [], grants, TODAY_ISO).has(p),
+      functionNames: (id) => heldBy(id).map((a) => fnName(a.fn)),
+      hasFunction: (id, fn) => heldBy(id).some((a) => a.fn === fn),
+      memberCan: (id, p) => permsOf(id).has(p) && !restReason(id, p),
+      memberHolds: (id, p) => permsOf(id).has(p),
       // The account belongs to the member, not to the membership: it exists while the type has one or a balance is left.
       hasAccount: (id) => typeOf(id).account || (ledger.balances[id] ?? 0) !== 0,
       windDown: (id) => !typeOf(id).account && (ledger.balances[id] ?? 0) !== 0,

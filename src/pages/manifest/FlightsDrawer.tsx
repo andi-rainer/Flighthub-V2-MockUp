@@ -30,7 +30,7 @@ export default function FlightsDrawer({ open, first, gap, pilotId, onClose, onCr
           {count > 1 && <label className="block text-sm font-medium">Abstand (min)<input inputMode="numeric" value={every} onChange={(e) => setEvery(Number(e.target.value.replace(/\D/g, '')) || 0)} className={field} /></label>}
         </div>
         <div className="block text-sm font-medium">Pilot
-          <MemberPicker ariaLabel="Pilot" className="mt-1" value={pilot} placeholder="Pilot wählen (optional)" onChange={(id) => setPilot(id ?? '')} allow={(m) => memberCan(m.id, 'manifest.flights.pilot')} />
+          <MemberPicker ariaLabel="Pilot" className="mt-1" value={pilot} placeholder="Pilot wählen (optional)" onChange={(id) => setPilot(id ?? '')} can="manifest.flights.pilot" />
         </div>
         <div className="flex flex-wrap gap-2">{times.map((t, i) => <span key={i} className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm tabular-nums">{t}</span>)}</div>
       </div>

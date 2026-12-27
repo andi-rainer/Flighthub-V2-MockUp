@@ -1,329 +1,245 @@
-import { FuelMissingNotice } from './fuel/FuelAdjust'
-import { ExpenseSubmitCard } from './finance/ExpenseSubmit'
 import clsx from 'clsx'
-import MemberDocuments from './members/MemberDocuments'
-import { AlertTriangle, ArrowRight, CheckCircle2, Plane } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { aircraft, AUSLAGE_ID, CASH_ID, eur, members } from '../data'
+import { ArrowRight, ChevronDown } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { aircraft, eur, members } from '../data'
+import { BASE, fmtAbs } from '../dates'
 import { flightNo, TODAY_ISO, useApp } from '../state'
-import { useNavigate } from 'react-router-dom'
-import { fmtAbs } from '../dates'
-import { flightKey, flightPath, type FlightSource } from './FlightPage'
-import { Badge, Button, Card, PageHeader, Stat } from '../ui'
+import { Badge, Button, Card, ConfirmDialog, PageHeader } from '../ui'
 import { dueList } from './aircraft/data'
-import { computeResults } from './finance/results'
+import { useTasks, type Task } from './dashboard/tasks'
 import { CashCountDialog } from './finance/CashCount'
-import { COUNT_INTERVAL_DAYS, daysBetween } from './finance/cashDocs'
-import { monthOf } from './finance/ledger'
-import { monthLabel } from './finance/parts'
-import { isTodo, lineStatus, proofOf } from './finance/status'
-import { dmy } from './manifest/data'
-import { initialFees } from './members/data'
-import { MANIFEST_TODAY, TODAY_DAY } from './manifest/data'
-import { useDayCheck } from './manifest/dayCheck'
+import { ExpenseSubmitDrawer } from './finance/ExpenseSubmit'
+import { computeResults, minutesOf } from './finance/results'
+import { isUnpaid, openOfReceipt } from './finance/status'
+import { flightKey, flightPath } from './FlightPage'
+import { TODAY_DAY, dayName, dmy, type ManifestDay } from './manifest/data'
 import MinusNotice from './manifest/MinusNotice'
-import { useActor } from './tickets/parts'
+import { feeIsOpen } from './members/data'
+import { useReserve } from './tickets/reserve'
 
+/** Blocks visible at once: "Zu tun" and five more, at most three of them for what comes next. The rest is one click away. */
+const VISIBLE = 5, NEXT = 3
+const hours = (min: number) => (min / 60).toLocaleString('de-AT', { maximumFractionDigits: 1 })
+
+/**
+ * The start page: one set of blocks for everybody, each hangs on a permission, so a person with several functions sees them together.
+ * First what is to do, then what comes next, then figures. Every entry leads to the place where it is handled.
+ */
 export default function Dashboard() {
-  const { can, modules } = useApp()
-  // The dashboard follows what a person may do, not a fixed role.
-  if (can('billing.view.all')) return <Treasurer />
-  if (can('manifest.operation_days.edit') && modules.skydive) return <ManifestDay />
-  if (can('afp.create')) return <PilotHome />
-  return <MemberHome />
-}
-
-/** Every card is a task or a number that leads to the exact place where it is handled. A task without a place opens its dialog. */
-function Task({ to, onClick, n, label, hint, done }: { to?: string; onClick?: () => void; n: number; label: string; hint: string; /** Text when nothing is open. */ done?: string }) {
-  const body = (
-    <>
-      <span className={clsx('grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg font-semibold tabular-nums', n > 0 ? 'bg-brand-soft text-brand' : 'bg-ok-soft text-ok')}>{n > 0 ? n : <CheckCircle2 size={20} />}</span>
-      <span className="min-w-0 flex-1"><span className="block font-medium">{label}</span><span className="block text-sm text-muted">{n > 0 ? hint : done ?? 'Nichts offen'}</span></span>
-      <ArrowRight size={16} className="text-muted group-hover:text-brand" />
-    </>
-  )
-  const cls = clsx('group flex w-full items-center gap-4 rounded-xl border border-line bg-surface p-4 text-left transition hover:border-brand', n === 0 && 'opacity-70')
-  return to ? <Link to={to} className={cls}>{body}</Link> : <button onClick={onClick} className={cls}>{body}</button>
-}
-
-function Treasurer() {
-  const { ledger, flights, apps, hasAccount, persona, can, aircraftData, docsOf, entries } = useApp()
-  const year = TODAY_ISO.slice(0, 4)
-  const res = computeResults(ledger, entries, year)
-  const { income, cost } = res
-  const rows = res.rows.filter((r) => r.cc.kind === 'Sparte')
-  const withAccount = members.filter((m) => hasAccount(m.id))
-  const toCharge = flights.filter((f) => f.state === 'offen').length
-  // The finance inbox, counted the way "Zu bearbeiten" in Finanzen counts: by the status of each booking.
-  const status = ledger.lines.filter((l) => l.accountId !== AUSLAGE_ID).map((l) => lineStatus(l, ledger))
-  const openLines = status.filter((x) => x === 'offen').length
-  const noReceipt = status.filter((x) => x === 'beleg').length
-  const differs = status.filter((x) => x === 'abweichung').length
-  const openExpenses = ledger.expenses.filter((x) => x.status === 'offen').length
-  const exceptions = ledger.lines.filter((l) => proofOf(l, ledger) === 'ausnahme').length
-  const unsigned = status.filter((x) => x === 'unterschrift').length
-  const unpaid = ledger.receipts.filter((r) => !r.lineId && !r.outgoing && !ledger.expenseOf(r.id))
-  const overdue = unpaid.filter((r) => r.due && r.due < TODAY_ISO).length
-  const minus = withAccount.filter((m) => (ledger.balances[m.id] ?? 0) < 0)
-  // Past months that are not released yet; the oldest one is the one to do.
-  const thisMonth = monthOf(TODAY_ISO)
-  const toRelease = [...new Set(ledger.lines.map((l) => monthOf(l.date)))].filter((m) => m < thisMonth && !ledger.released[m]).sort()
-  const releaseTodo = toRelease.length > 0 ? ledger.lines.filter((l) => monthOf(l.date) === toRelease[0] && isTodo(lineStatus(l, ledger))).length : 0
-  const statementsOpen = Object.values(ledger.statements).filter((x) => x.state !== 'versendet').length
-  // Cash boxes are counted from time to time: the Kassa and every other cash account.
-  const cashDue = ledger.accounts.filter((a) => a.kind === 'bar' && !a.archived).map((a) => ({ a, last: ledger.counts.find((c) => c.accountId === a.id) })).filter(({ last }) => !last || daysBetween(last.date, TODAY_ISO) >= COUNT_INTERVAL_DAYS)
-  const lastKassa = ledger.counts.find((c) => c.accountId === CASH_ID)
+  const { persona, modules, hasAccount } = useApp()
+  const tasks = useTasks()
   const [counting, setCounting] = useState<string | null>(null)
-  const decide = apps.filter((a) => a.status === 'Unterzeichnet').length
-  const feesDue = initialFees.filter((f) => f.state === 'faellig').length
-  const owed = withAccount.reduce((n, m) => n + Math.min(0, ledger.balances[m.id] ?? 0), 0)
-  const credit = withAccount.reduce((n, m) => n + Math.max(0, ledger.balances[m.id] ?? 0), 0)
-  const dues = aircraft.flatMap((a) => dueList(aircraftData[a.id], TODAY_ISO).map((d) => ({ ...d, reg: a.reg }))).sort((a, b) => a.days - b.days).slice(0, 4)
-  const expiring = members.reduce((n, m) => n + docsOf(m.id).filter((d) => d.state !== 'ok').length, 0)
-  const max = Math.max(1, ...rows.map((r) => Math.abs(r.result)))
-  // [Entwurf] Closed Sprungtage waiting for the check; a day closed by this person is checked by someone else.
-  const dayCheck = useDayCheck()
-  const actor = useActor()
-  const toCheck = can('manifest.close.confirm') ? dayCheck.open(ledger.dayReports).filter((r) => r.by !== actor) : null
-
+  const [expense, setExpense] = useState(false)
+  const [more, setMore] = useState(false)
+  const name = members.find((m) => m.id === persona.memberId)!.name.split(' ')[0]
+  const next = useNextBlocks()
+  const figures = useFigures()
+  const first = [...next.slice(0, NEXT), ...figures.slice(0, VISIBLE - Math.min(NEXT, next.length))]
+  const rest = [...next, ...figures].filter((b) => !first.includes(b))
   return (
     <>
-      <PageHeader title={`Guten Morgen, ${members.find((m) => m.id === persona.memberId)!.name.split(' ')[0]}`} />
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {[
-          ...(toCheck ? [<Task key="t" to={toCheck[0] ? `/manifest/${toCheck[0].dayId}?pruefen=1` : '/manifest?tab=tage'} n={toCheck.length} label={toCheck.length === 1 ? '1 Tagesabschluss prüfen' : `${toCheck.length} Tagesabschlüsse prüfen`} hint={toCheck.map((r) => `${dmy(r.date).slice(0, 6)} von ${r.by}`).join(', ')} done="Alle Sprungtage festgeschrieben" />] : []),
-          <Task key="b" to="/finanzen?tab=bank&offen=1" n={openLines} label="Buchungen zuordnen" hint="Vorschläge und offene Zeilen in allen Konten" />,
-          <Task key="a" to="/finanzen?tab=auslagen" n={openExpenses} label="Auslagen prüfen" hint="Bar-Auslagen von Mitgliedern warten auf deine Prüfung" />,
-          <Task key="e" to="/finanzen?tab=bank&offen=1" n={noReceipt + differs} label="Rechnungen fehlen" hint={`${noReceipt} ohne Rechnung${differs > 0 ? `, ${differs} weichen im Betrag ab` : ''}`} />,
-          <Task key="r" to="/finanzen?tab=rechnungen&status=ohne" n={unpaid.length} label="Rechnungen ohne Abbuchung" hint={`${eur(unpaid.reduce((n, r) => n + r.amount, 0))} warten auf die Bank${overdue > 0 ? `, ${overdue} überfällig` : ''}`} />,
-          <Task key="x" to="/finanzen?tab=rechnungen&status=ausnahmen" n={exceptions + unsigned} label="Eigenbelege und Nachreichungen" hint={[unsigned > 0 && `${unsigned} gegenzeichnen`, exceptions > 0 && `${exceptions} Beleg kommt später`].filter(Boolean).join(' · ')} done="Nichts offen" />,
-          <Task key="m" to="/finanzen?tab=konten&filter=minus" n={minus.length} label="Mitglieder im Minus" hint={`${eur(minus.reduce((n, m) => n + (ledger.balances[m.id] ?? 0), 0))} offen auf ${minus.length} Betriebskonten`} />,
-          <Task key="z" onClick={() => setCounting(cashDue[0]?.a.id ?? CASH_ID)} n={cashDue.length} label="Kassa zählen" hint={`${cashDue.map(({ a }) => a.name).join(', ')}: ${cashDue[0]?.last ? `zuletzt am ${dmy(cashDue[0].last.date)} gezählt` : 'noch nie gezählt'}`} done={lastKassa ? `zuletzt am ${dmy(lastKassa.date)} gezählt` : undefined} />,
-          <Task key="p" to={toRelease[0] ? `/finanzen?tab=zeitraeume&ansicht=monat&monat=${toRelease[0]}` : '/finanzen?tab=zeitraeume'} n={toRelease.length} label="Monat freigeben" hint={`${monthLabel(toRelease[0] ?? thisMonth)}: ${releaseTodo > 0 ? `${releaseTodo} Buchungen noch zu bearbeiten` : 'alles zugeordnet, bereit zur Freigabe'}`} />,
-          <Task key="s" to="/finanzen?tab=konten" n={statementsOpen} label="Kontoauszüge freigeben" hint="Entwurf liegt bereit, vor dem Versand freigeben" />,
-          <Task key="f" to="/bordbuch?nur=verrechnen" n={toCharge} label="Flüge verrechnen" hint="aus dem Bordbuch, wartet auf deine Bestätigung" />,
-          <Task key="c" to="/mitglieder?tab=antraege" n={decide} label="Anträge entscheiden" hint="unterschrieben, warten auf Genehmigung" />,
-          <Task key="l" to="/mitglieder?tab=beitraege" n={feesDue} label="Beitragslauf" hint="Rechnungen sind bereit zur Freigabe" />,
-        ].sort((a, b) => Number(a.props.n === 0) - Number(b.props.n === 0))}
-      </div>
+      <PageHeader title={`Hallo ${name}`} actions={<>
+        {modules.charter && <Link to="/reservierungen"><Button>Flugzeug reservieren</Button></Link>}
+        {hasAccount(persona.memberId) && <Button onClick={() => setExpense(true)}>Auslage einreichen</Button>}
+      </>} />
+      <MinusNotice memberId={persona.memberId} className="mb-5" />
+      <TodoCard tasks={tasks} onCount={setCounting} />
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">{first.map((b) => <div key={b.id} className={clsx('min-w-0', b.wide && 'lg:col-span-2')}>{b.el}</div>)}</div>
+      {rest.length > 0 && <div className="mt-5 text-center"><Button onClick={() => setMore(!more)}>{more ? 'Weniger anzeigen' : `${rest.length} weitere anzeigen`} <ChevronDown size={14} className={clsx(more && 'rotate-180')} /></Button></div>}
+      {more && <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">{rest.map((b) => <div key={b.id} className={clsx('min-w-0', b.wide && 'lg:col-span-2')}>{b.el}</div>)}</div>}
       {counting && <CashCountDialog accountId={counting} onClose={() => setCounting(null)} />}
-
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Kassa" value={eur(ledger.cash)} hint={lastKassa ? `Bargeld, gezählt am ${dmy(lastKassa.date)}` : 'Bargeld'} />
-        <Stat label="Offen bei Mitgliedern" value={eur(owed)} tone={owed < 0 ? 'bad' : undefined} hint="Betriebskonten im Minus" />
-        <Stat label="Guthaben der Mitglieder" value={eur(credit)} hint="Vorauszahlungen" />
-        <Stat label={`Ergebnis ${year}`} value={eur(income - cost)} tone={income - cost >= 0 ? 'ok' : 'bad'} hint="Erträge minus Kosten" />
-      </div>
-
-      <div className="mt-6 grid gap-5 lg:grid-cols-2">
-        <Card className="p-5"><div className="mb-3 font-semibold">Geldfluss 2026</div><Cashflow /></Card>
-        <Card className="p-5">
-          <div className="mb-3 flex items-center justify-between font-semibold">Ergebnis je Sparte<Link to="/finanzen?tab=ergebnis" className="text-sm font-normal text-brand">Details</Link></div>
-          <div className="space-y-3">
-            {rows.map((r) => (
-              <div key={r.cc.id} className="grid grid-cols-[140px_1fr_90px] items-center gap-3 text-sm">
-                <span>{r.cc.name}</span>
-                <div className="relative h-5"><div className="absolute left-1/2 top-0 h-5 w-px bg-line" /><div className={clsx('absolute top-0.5 h-4 rounded-sm', r.result >= 0 ? 'left-1/2 bg-ok' : 'right-1/2 bg-bad')} style={{ width: `${(Math.abs(r.result) / max) * 50}%` }} /></div>
-                <span className={clsx('text-right font-medium tabular-nums', r.result < 0 && 'text-bad')}>{eur(r.result)}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-        <Card className="p-5">
-          <div className="mb-3 font-semibold">Als Nächstes fällig</div>
-          <div className="divide-y divide-line">
-            {dues.map((d) => <div key={d.reg + d.id} className="flex items-center justify-between gap-3 py-2.5 text-sm"><span><b>{d.reg}</b> {d.name}</span><span className={clsx(d.days < 30 ? 'font-medium text-bad' : 'text-muted')}>{d.label}</span></div>)}
-          </div>
-        </Card>
-        <Card className="p-5">
-          <div className="mb-3 font-semibold">Mitglieder</div>
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-muted">Dokumente laufen ab oder sind abgelaufen</span><Badge tone={expiring ? 'warn' : 'ok'}>{expiring}</Badge></div>
-            <div className="flex justify-between"><span className="text-muted">Ohne Gewichtsangabe</span><Badge tone="warn">{members.filter((m) => !m.weight).length}</Badge></div>
-            <div className="flex justify-between"><span className="text-muted">Aktive Mitglieder</span><span className="font-medium">{members.filter((m) => m.membership === 'aktiv').length}</span></div>
-          </div>
-          <div className="mt-3"><Link to="/mitglieder" className="text-sm text-brand">Zur Mitgliederverwaltung</Link></div>
-        </Card>
-      </div>
+      {expense && <ExpenseSubmitDrawer onClose={() => setExpense(false)} />}
     </>
   )
 }
 
-const inc = [4.1, 3.2, 5.8, 7.9, 9.4, 10.8, 11.5, 9.6, 8.2, 6.5]
-const exp = [5.2, 4.8, 5.1, 6.0, 6.9, 7.3, 7.8, 7.1, 6.6, 6.4]
-const mon = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O']
-function Cashflow() {
-  const W = 520, H = 200, L = 34, B = 24, max = 12
-  const y = (v: number) => H - B - (v / max) * (H - B - 8)
+function TodoCard({ tasks, onCount }: { tasks: Task[]; onCount: (accountId: string) => void }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? tasks : tasks.slice(0, 6)
+  if (tasks.length === 0) return null
   return (
-    <>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Einnahmen und Ausgaben je Monat">
-        {[0, 4, 8, 12].map((t) => <g key={t}><line x1={L} x2={W} y1={y(t)} y2={y(t)} stroke="#e2e8f0" /><text x={L - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="#64748b">{t}k</text></g>)}
-        {mon.map((m, i) => {
-          const x = L + 10 + i * 48
-          return (
-            <g key={m + i}>
-              <rect x={x} y={y(inc[i])} width="16" height={H - B - y(inc[i])} rx="2" fill="#0b5fff" />
-              <rect x={x + 18} y={y(exp[i])} width="16" height={H - B - y(exp[i])} rx="2" fill="#94a3b8" />
-              <text x={x + 17} y={H - 8} textAnchor="middle" fontSize="10" fill="#64748b">{m}</text>
-            </g>
+    <Card className="overflow-hidden">
+      <div className="border-b border-line px-5 py-3 font-semibold">Zu tun</div>
+      <div className="grid md:grid-cols-2">
+        {shown.map((t) => {
+          const body = (
+            <>
+              <span className={clsx('grid h-9 w-9 shrink-0 place-items-center rounded-lg text-sm font-semibold tabular-nums', t.urgent ? 'bg-bad-soft text-bad' : 'bg-brand-soft text-brand')}>{t.n}</span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{t.label}</span><span className="block truncate text-xs text-muted">{t.hint}</span></span>
+              <ArrowRight size={15} className="shrink-0 text-muted" />
+            </>
           )
+          const cls = 'flex w-full items-center gap-3 border-b border-line px-5 py-2.5 text-left hover:bg-slate-50'
+          return t.to ? <Link key={t.id} to={t.to} className={cls}>{body}</Link> : <button key={t.id} onClick={() => t.count && onCount(t.count)} className={cls}>{body}</button>
         })}
-      </svg>
-      <div className="mt-1 flex gap-4 text-xs text-muted"><span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-brand" />Einnahmen</span><span><i className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-slate-400" />Ausgaben</span><span>Beispielwerte in Tausend Euro</span></div>
-    </>
+      </div>
+      {tasks.length > 6 && <button onClick={() => setAll(!all)} className="w-full py-2.5 text-sm text-brand hover:bg-slate-50">{all ? 'Weniger anzeigen' : `Alle ${tasks.length} anzeigen`}</button>}
+    </Card>
   )
 }
 
-function ManifestDay() {
-  const { checkedIn, weights, docsOf } = useApp()
-  const here = members.filter((m) => checkedIn.includes(m.id))
-  const warnings = here.flatMap((m) => [
-    ...docsOf(m.id).filter((d) => d.state === 'abgelaufen').map((d) => `${m.name}: ${d.label} abgelaufen`),
-    ...(weights[m.id] ? [] : [`${m.name}: Gewicht fehlt`]),
-  ])
-  const ac = aircraft[0]
-  return (
-    <>
-      <PageHeader title="Heute, Samstag 07.11." subtitle="Sprungtag aktiv" actions={<Link to={MANIFEST_TODAY}><Button variant="primary" size="lg">Zum Manifest</Button></Link>} />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Am Platz eingecheckt" value={String(here.length)} hint="Sportspringer" />
-        <Stat label="Tandem heute" value="2" hint="1 Voucher, 1 online bezahlt" />
-        <Stat label="Flugzeug" value={ac.reg} hint="einsatzbereit" />
-      </div>
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Card className="p-5">
-          <div className="mb-3 flex items-center gap-2 font-semibold"><AlertTriangle size={16} className="text-warn" /> Hinweise</div>
-          {warnings.length === 0 ? <p className="text-sm text-muted">Keine Hinweise.</p> : <ul className="space-y-1.5 text-sm">{warnings.map((w) => <li key={w} className="rounded-lg bg-warn-soft px-3 py-2">{w}</li>)}</ul>}
-        </Card>
-        <Card className="p-5">
-          <div className="mb-3 flex items-center gap-2 font-semibold"><Plane size={16} /> {ac.reg}</div>
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-muted">Nächster Check</span><span>100-h-Check in 17,6 h</span></div>
-            <div className="flex justify-between"><span className="text-muted">Masse und Schwerpunkt</span><Link to="/flugzeuge/a1/rechner" className="text-brand">Envelope ansehen</Link></div>
-          </div>
-        </Card>
-      </div>
-    </>
-  )
+interface Block { id: string; el: ReactNode; wide?: boolean }
+function Box({ title, to, link, children }: { title: string; to?: string; link?: string; children: ReactNode }) {
+  return <Card className="p-5"><div className="mb-2 flex items-center justify-between gap-3 font-semibold">{title}{to && <Link to={to} className="text-sm font-normal text-brand">{link ?? 'Details'}</Link>}</div>{children}</Card>
+}
+/** A line of a block; with `to` it leads somewhere. */
+function Line({ left, right, sub, to, tone }: { left: ReactNode; right?: ReactNode; sub?: ReactNode; to?: string; tone?: 'bad' }) {
+  const body = <><span className="min-w-0"><span className="block truncate">{left}</span>{sub && <span className="block truncate text-xs text-muted">{sub}</span>}</span><span className={clsx('shrink-0 tabular-nums', tone === 'bad' ? 'font-medium text-bad' : 'text-muted')}>{right}</span></>
+  const cls = 'flex items-center justify-between gap-3 py-2 text-sm'
+  return to ? <Link to={to} className={clsx(cls, 'hover:text-brand')}>{body}</Link> : <div className={cls}>{body}</div>
 }
 
-function MemberHome() {
-  const { persona, ledger, checkedIn, toggleCheckIn, weights, setWeight, modules } = useApp()
-  const m = members.find((x) => x.id === persona.memberId)!
-  const here = checkedIn.includes(m.id)
-  const balance = ledger.balances[m.id] ?? 0
-  const kg = weights[m.id]
-  return (
-    <>
-      <PageHeader title={`Hallo ${m.name.split(' ')[0]}`} subtitle={modules.skydive ? 'Heute am Platz?' : undefined} />
-      <MinusNotice memberId={m.id} className="mb-5" />
-      <FuelMissingNotice className="mb-5" />
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className="lg:col-span-2"><ExpenseSubmitCard /></div>
-        {modules.skydive && <Card className="p-5">
-          <div className="text-sm font-semibold">Check-in</div>
-          <p className="mt-1 text-sm text-muted">{here ? 'Du bist eingecheckt. Das Manifest sieht dich und kann dich auf einen Flug setzen.' : 'Check dich ein, damit dich das Manifest auf einen Flug setzen kann.'}</p>
-          <Button variant={here ? 'secondary' : 'primary'} size="lg" className="mt-4 w-full" onClick={() => toggleCheckIn(m.id)} disabled={!kg}>{here ? 'Ich bin wieder weg' : 'Ich bin am Platz'}</Button>
-          <label className="mt-4 block text-sm font-medium">Mein Gewicht (kg)
-            <input inputMode="numeric" value={kg ?? ''} onChange={(e) => setWeight(m.id, Number(e.target.value) || 0)} className="mt-1 h-11 w-32 rounded-lg border border-line px-3 outline-none focus:border-brand" />
-          </label>
-          <p className="mt-1 text-xs text-muted">Pflicht, damit der Schwerpunkt im Flugzeug stimmt. Bitte aktuell halten. Ohne Gewicht ist kein Check-in möglich.</p>
-        </Card>}
-        <Card className="p-5">
-          <div className="text-sm font-semibold">Mein Betriebskonto</div>
-          <div className={clsx('mt-1 text-3xl font-semibold tabular-nums', balance < 0 && 'text-bad')}>{eur(balance)}</div>
-          <p className="mt-1 text-sm text-muted">{balance < 0 ? 'Bitte bei Gelegenheit einzahlen oder überweisen.' : 'Guthaben vorhanden.'}</p>
-          <Link to="/mein-konto" className="mt-3 inline-block text-sm text-brand">Buchungen und Einzahlen</Link>
-        </Card>
-        <Card className="p-5">
-          <MemberDocuments memberId={m.id} title="Meine Dokumente" />
-        </Card>
-        {modules.skydive && <Card className="p-5">
-          <div className="mb-2 text-sm font-semibold">Meine letzten Sprünge</div>
-          <div className="divide-y divide-line text-sm">{[['31.10.', '4 Sprünge'], ['24.10.', '3 Sprünge'], ['17.10.', '5 Sprünge']].map(([d, t]) => <div key={d} className="flex justify-between py-2"><span className="text-muted">{d}</span>{t}</div>)}</div>
-        </Card>}
-      </div>
-    </>
-  )
-}
-
-/** The pilot sees the whole flying day: his flights and AFPs, the aircraft, who is at the field, his account and documents. */
-function PilotHome() {
-  const { loads, afps, persona, checkedIn, ledger, entries, can, reservations, afpConfig, modules } = useApp()
-  const m = members.find((x) => x.id === persona.memberId)!
+function useNextBlocks(): Block[] {
+  const { can, persona, modules, loads, days, reservations, afps, afpConfig, aircraftData, ledger, fees, docsOf, apps, aircraftRules, checkedIn, bookings, settings, memberCan } = useApp()
   const nav = useNavigate()
-  // The flights of today with this pilot entered in the manifest, in time order; the first one is the next flight.
-  const open = !modules.skydive ? [] : loads.filter((l) => l.dayId === TODAY_DAY && l.pilotId === m.id && l.status !== 'gelandet').sort((a, b) => a.time.localeCompare(b.time))
-  const next = open[0]
-  const myRes = !modules.charter ? [] : reservations.filter((r) => r.memberId === m.id && !r.standby)
-  const balance = ledger.balances[m.id] ?? 0
-  const mine = entries.filter((e) => e.pilot === m.name).slice(0, 3)
-  const ac = aircraft[0]
-  const row = (src: FlightSource, title: string, sub: string) => {
-    const a = afps[flightKey(src)]
-    if (!afpConfig.enabled) return <div key={flightKey(src)} className="rounded-xl bg-slate-50 p-3"><div className="font-medium">{title}</div><div className="text-sm text-muted">{sub}</div></div>
-    return (
-      <div key={flightKey(src)} className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3">
-        <div className="min-w-0 flex-1 basis-56"><div className="font-medium">{title}</div><div className="text-sm text-muted">{sub}</div></div>
-        {a ? <Badge tone="ok">{src.kind === 'load' ? 'AFP' : 'Flug'} {a.status === 'Gelandet' ? 'beendet' : 'läuft'}</Badge> : <Badge tone="warn">{src.kind === 'load' ? 'AFP offen' : 'bereit'}</Badge>}
-        <Button variant={a ? 'secondary' : 'primary'} size="lg" className="ml-auto" onClick={() => nav(flightPath(src))}>{a ? (src.kind === 'load' ? 'AFP ansehen' : 'Flug ansehen') : src.kind === 'load' ? 'AFP starten' : 'Flug beginnen'}</Button>
-      </div>
-    )
+  const me = persona.memberId
+  const out: Block[] = []
+  const today = days.find((d) => d.id === TODAY_DAY)
+
+  const flight = modules.skydive ? loads.filter((l) => l.dayId === TODAY_DAY && l.pilotId === me && l.status !== 'gelandet').sort((a, b) => a.time.localeCompare(b.time))[0] : undefined
+  if (flight) {
+    const running = afps[flightKey({ kind: 'load', loadId: flight.id })]
+    out.push({ id: 'flight', wide: true, el: (
+      <Card className="flex flex-wrap items-center gap-4 border-brand/40 bg-brand-soft/50 p-5">
+        <div className="min-w-0 flex-1 basis-56">
+          <div className="text-sm font-medium text-brand">Dein nächster Flug</div>
+          <div className="text-xl font-semibold">Flug {flightNo(loads, flight)} · {flight.time}</div>
+          <div className="text-sm text-muted">{today?.aircraft} · {flight.jumpers.length === 0 ? 'noch niemand eingeteilt' : `${flight.jumpers.length} an Bord`}</div>
+        </div>
+        {afpConfig.enabled && <Button variant="primary" size="lg" onClick={() => nav(flightPath({ kind: 'load', loadId: flight.id }))}>{running ? 'AFP fortsetzen' : 'AFP starten'}</Button>}
+      </Card>
+    ) })
   }
+  // One block for the Sprungtag: the figures for those who run it, the own check-in for sport jumpers while the day is running.
+  const running = today?.status === 'aktiv' ? today : undefined
+  const runs = can('manifest.operation_days.edit'), jumps = !!running && modules.sport && memberCan(me, 'manifest.jumps.sport')
+  const day = running ?? (runs ? days.filter((d) => d.status === 'geplant').sort((a, b) => a.date.localeCompare(b.date))[0] : undefined)
+  if (modules.skydive && day && (runs || jumps)) {
+    const mine = loads.filter((l) => l.dayId === day.id)
+    const guests = bookings.filter((b) => b.dayId === day.id && b.state === 'gebucht')
+    out.push({ id: 'day', el: (
+      <Box title={`Sprungtag ${dayName(day.date)}`} to={`/manifest/${day.id}`} link="Zum Manifest">
+        <div className="divide-y divide-line">
+          {runs && <Line left="Flüge" right={mine.length === 0 ? 'noch keine' : `${mine.filter((l) => l.status === 'gelandet').length} von ${mine.length} gelandet`} />}
+          {runs && running && <Line left="Springer am Platz" right={checkedIn.length} />}
+          {runs && modules.tandem && <Line left="Tandem-Gäste" right={`${guests.filter((b) => b.checkin).length} von ${guests.length} eingecheckt`} to={`/manifest/${day.id}?tab=tandem`} />}
+          {jumps && <OwnCheckIn day={day} />}
+        </div>
+      </Box>
+    ) })
+  }
+  if (can('aircraft.edit')) {
+    const due = aircraft.flatMap((a) => dueList(aircraftData[a.id], TODAY_ISO, aircraftRules).map((d) => ({ ...d, a }))).sort((a, b) => a.days - b.days).slice(0, 4)
+    out.push({ id: 'due', el: <Box title="Nächste Wartungen und Dokumente" to="/flugzeuge" link="Flugzeuge"><div className="divide-y divide-line">{due.map((d) => <Line key={d.a.id + d.id} to={`/flugzeuge/${d.a.id}?tab=${d.tab}`} left={<><b>{d.a.reg}</b> {d.name}</>} right={d.label} tone={d.tone === 'bad' ? 'bad' : undefined} />)}</div></Box> })
+  }
+  if (can('billing.bank.manage')) {
+    const pay = ledger.receipts.filter((r) => isUnpaid(r, ledger)).map((r) => ({ id: r.id, text: r.supplier, amount: -openOfReceipt(r), due: r.due, to: '/finanzen?tab=rechnungen&status=ohne' }))
+    const get = fees.filter((f) => feeIsOpen(f) && f.invoice).map((f) => ({ id: f.id, text: `${f.person}, ${f.note}`, amount: f.amount, due: f.due.split('.').reverse().join('-'), to: '/mitglieder?tab=beitraege' }))
+    const list = [...pay, ...get].sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9')).slice(0, 5)
+    if (list.length > 0) out.push({ id: 'money', el: <Box title="Fällige Rechnungen und Forderungen" to="/finanzen?tab=offene" link="Offene Posten"><div className="divide-y divide-line">{list.map((x) => <Line key={x.id} to={x.to} left={x.text} sub={x.due ? `fällig ${dmy(x.due)}` : undefined} right={eur(x.amount)} tone={x.due && x.due < TODAY_ISO ? 'bad' : undefined} />)}</div></Box> })
+  }
+  // Own reservations, own duties and the coming Sprungtage in one list.
+  const now = 13
+  const iso = (abs: number) => { const d = new Date(BASE.getTime() + abs * 3600000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  const dates = [
+    ...(modules.charter ? reservations.filter((r) => r.memberId === me && r.to > now).map((r) => ({ id: `r${r.id}`, at: r.from, left: `Reservierung ${r.aircraft}`, right: `${fmtAbs(r.from)} bis ${fmtAbs(r.to)}`, to: '/reservierungen', badge: r.standby })) : []),
+    ...(modules.skydive ? days.filter((d) => d.status === 'geplant' || d.status === 'aktiv').map((d) => {
+      const duties = settings.roles.filter((r) => (d.duties[r.id] ?? []).some((x) => x.memberId === me)).map((r) => r.name)
+      const at = (Date.parse(d.date) - Date.parse(iso(0))) / 3600000 + 9
+      return { id: d.id, at, left: duties.length > 0 ? `Dienst: ${duties.join(', ')}` : `Sprungtag ${d.aircraft}`, right: `${dayName(d.date).slice(0, 9)} ${d.from}`, to: `/manifest/${d.id}`, badge: false }
+    }) : []),
+  ].sort((a, b) => a.at - b.at).slice(0, 5)
+  if (dates.length > 0) out.push({ id: 'dates', el: <Box title="Nächste Termine"><div className="divide-y divide-line">{dates.map((d) => <Line key={d.id} to={d.to} left={<>{d.left} {d.badge && <Badge tone="warn">Standby</Badge>}</>} right={d.right} />)}</div></Box> })
+  if (can('members.edit')) {
+    const leaving = apps.filter((a) => a.kind === 'Beendigung' && a.status === 'Genehmigt').map((a) => ({ id: a.id, left: a.person, right: `Austritt ${a.answers['Austritt zum'] ?? ''}`, to: a.memberId ? `/mitglieder/${a.memberId}` : '/mitglieder', bad: false }))
+    const soon = members.flatMap((m) => docsOf(m.id).filter((d) => d.state !== 'ok').map((d) => ({ id: m.id + d.id, left: m.name, right: `${d.label} ${d.state === 'abgelaufen' ? 'seit' : 'bis'} ${dmy(d.expires)}`, to: `/mitglieder/${m.id}?tab=dokumente`, bad: d.state === 'abgelaufen' })))
+    out.push({ id: 'members', el: <Box title="Austritte und ablaufende Dokumente" to="/mitglieder" link="Mitglieder"><div className="divide-y divide-line">{[...soon.sort((a, b) => Number(b.bad) - Number(a.bad)), ...leaving].slice(0, 5).map((x) => <Line key={x.id} to={x.to} left={x.left} right={x.right} tone={x.bad ? 'bad' : undefined} />)}</div></Box> })
+  }
+  return out
+}
+
+/**
+ * The own presence as a line of the Sprungtag. Checking in puts the person on the waiting list of the Manifest, so it asks first, with the
+ * weight in the same step. Out again only while not on a flight of the day: after that the Manifest settles and checks out.
+ */
+function OwnCheckIn({ day }: { day: ManifestDay }) {
+  const { persona, checkedIn, toggleCheckIn, weights, setWeight, loads } = useApp()
+  const [ask, setAsk] = useState<null | 'in' | 'out'>(null)
+  const [kg, setKg] = useState('')
+  const id = persona.memberId
+  const here = checkedIn.includes(id)
+  const mine = loads.filter((l) => l.dayId === day.id && l.jumpers.some((j) => j.id === `s-${id}`))
+  const next = mine.filter((l) => l.status !== 'gelandet').sort((a, b) => a.time.localeCompare(b.time))[0]
+  const state = !here ? 'nicht eingecheckt' : `eingecheckt mit ${weights[id]} kg, ${next ? `auf Flug ${flightNo(loads, next)}` : 'wartend'}`
+  const close = () => setAsk(null)
   return (
-    <>
-      <PageHeader title={`Hallo ${m.name.split(' ')[0]}`} actions={modules.charter ? <Link to="/reservierungen"><Button>Flugzeug reservieren</Button></Link> : undefined} />
-      <MinusNotice memberId={m.id} className="mb-5" />
-      {next && (
-        <Card className="mb-5 flex flex-wrap items-center gap-4 border-brand/40 bg-brand-soft/50 p-5">
-          <div className="min-w-0 flex-1 basis-56">
-            <div className="text-sm font-medium text-brand">Dein nächster Flug</div>
-            <div className="text-xl font-semibold">Sprungflug {flightNo(loads, next)} · {next.time}</div>
-            <div className="text-sm text-muted">{next.jumpers.length === 0 ? 'Noch niemand eingeteilt' : `${next.jumpers.length} im Manifest`} · OE-DZA{afpConfig.enabled && afps[flightKey({ kind: 'load', loadId: next.id })] ? ' · AFP läuft' : ''}</div>
-          </div>
-          {afpConfig.enabled && <Button variant="primary" size="lg" onClick={() => nav(flightPath({ kind: 'load', loadId: next.id }))}>{afps[flightKey({ kind: 'load', loadId: next.id })] ? 'AFP ansehen' : 'AFP starten'}</Button>}
-        </Card>
-      )}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className="lg:col-span-2"><ExpenseSubmitCard /></div>
-        <Card className="space-y-3 p-5 lg:col-span-2">
-          <div className="font-semibold">Deine Flüge heute</div>
-          {myRes.filter((r) => r.from < 24).map((r) => row({ kind: 'res', resId: r.id }, `Freier Flug · ${r.aircraft} · ${fmtAbs(r.from)} bis ${fmtAbs(r.to)}`, 'aus deiner Reservierung'))}
-          {open.slice(1).map((l) => row({ kind: 'load', loadId: l.id }, `Sprungflug ${flightNo(loads, l)} · ${l.time}`, `${l.jumpers.length} im Manifest · OE-DZA`))}
-          {open.length <= 1 && myRes.filter((r) => r.from < 24).length === 0 && <p className="text-sm text-muted">{next ? 'Sonst keine weiteren Flüge heute.' : 'Du bist heute auf keinem Sprungflug eingetragen. Reserviere ein Flugzeug für einen freien Flug.'}</p>}
-        </Card>
-        <Card className="p-5">
-          <div className="mb-2 flex items-center gap-2 font-semibold"><Plane size={16} /> {ac.reg}</div>
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between"><span className="text-muted">Status</span><Badge tone="ok">einsatzbereit</Badge></div>
-            <div className="flex justify-between"><span className="text-muted">Nächster Check</span><span>100-h-Check in 17,6 h</span></div>
-            <div className="flex justify-between"><span className="text-muted">Masse und Schwerpunkt</span><Link to="/flugzeuge/a1/rechner" className="text-brand">Envelope ansehen</Link></div>
-          </div>
-        </Card>
-        {modules.skydive && <Card className="p-5">
-          <div className="mb-2 font-semibold">Am Platz</div>
-          <div className="text-sm"><b className="text-2xl tabular-nums">{checkedIn.length}</b> Springer eingecheckt</div>
-          <p className="mt-1 text-sm text-muted">{can('manifest.jumpers.assign') ? '' : 'Du siehst das Manifest lesend. Einsetzen macht der Koordinator.'}</p>
-          <Link to={MANIFEST_TODAY} className="mt-2 inline-block text-sm text-brand">Manifest ansehen</Link>
-        </Card>}
-        <Card className="p-5">
-          <div className="mb-2 flex items-center justify-between font-semibold">Meine letzten Flüge<Link to="/bordbuch" className="text-sm font-normal text-brand">Bordbuch</Link></div>
-          <div className="divide-y divide-line text-sm">
-            {mine.map((e) => <div key={e.id} className="flex justify-between py-2"><span className="text-muted">{e.date}</span><span>{e.minutes} min · {e.landings} Landungen</span></div>)}
-            {mine.length === 0 && <p className="py-2 text-muted">Noch keine Einträge.</p>}
-          </div>
-        </Card>
-        <Card className="p-5">
-          <div className="mb-2 font-semibold">Mein Betriebskonto</div>
-          <div className={clsx('text-3xl font-semibold tabular-nums', balance < 0 && 'text-bad')}>{eur(balance)}</div>
-          <Link to="/mein-konto" className="mt-2 inline-block text-sm text-brand">Buchungen ansehen</Link>
-        </Card>
-        <Card className="p-5 lg:col-span-2">
-          <MemberDocuments memberId={m.id} title="Meine Dokumente" />
-        </Card>
-      </div>
-    </>
+    <div className="flex items-center justify-between gap-3 py-2 text-sm">
+      <span className="min-w-0"><span className="block">Du</span><span className="block text-xs text-muted">{state}{here && mine.length > 0 && ' · Auschecken am Manifest'}</span></span>
+      {!here && <Button onClick={() => { setKg(weights[id] ? String(weights[id]) : ''); setAsk('in') }}>Einchecken</Button>}
+      {here && mine.length === 0 && <Button onClick={() => setAsk('out')}>Auschecken</Button>}
+      <ConfirmDialog open={ask === 'in'} title={`Für ${dayName(day.date)} einchecken?`} confirm="Einchecken" disabled={!(Number(kg) > 0)} onCancel={close}
+        onConfirm={() => { setWeight(id, Number(kg)); toggleCheckIn(id, true); close() }}
+        lines={['Du stehst dann als wartend am Manifest und kannst auf Flüge eingeteilt werden.',
+          <label key="kg" className="block pt-2 font-medium">Gewicht mit Ausrüstung (kg)<input inputMode="numeric" value={kg} onChange={(e) => setKg(e.target.value.replace(/\D/g, '').slice(0, 3))} className="mt-1 block h-11 w-28 rounded-lg border border-line px-3 font-normal outline-none focus:border-brand" /></label>]} />
+      <ConfirmDialog open={ask === 'out'} title="Auschecken?" lines={['Du stehst dann nicht mehr am Manifest.']} confirm="Auschecken" onCancel={close} onConfirm={() => { toggleCheckIn(id, false); close() }} />
+    </div>
   )
+}
+
+/** One figure, or a few that belong together. */
+function Figures({ rows }: { rows: { label: string; value: string; hint?: string; bad?: boolean; to?: string }[] }) {
+  return (
+    <div className={clsx('grid gap-4', rows.length > 1 && 'grid-cols-2')}>
+      {rows.map((r) => {
+        const body = <><div className="text-xs text-muted">{r.label}</div><div className={clsx('text-xl font-semibold tabular-nums', r.bad && 'text-bad')}>{r.value}</div>{r.hint && <div className="text-xs text-muted">{r.hint}</div>}</>
+        return r.to ? <Link key={r.label} to={r.to} className="min-w-0 hover:opacity-80">{body}</Link> : <div key={r.label} className="min-w-0">{body}</div>
+      })}
+    </div>
+  )
+}
+
+function useFigures(): Block[] {
+  const { can, persona, ledger, entries, hasAccount, apps } = useApp()
+  const r = useReserve()
+  const me = members.find((m) => m.id === persona.memberId)!
+  const out: Block[] = []
+  const year = TODAY_ISO.slice(0, 4), prev = String(Number(year) - 1)
+  if (can('billing.view.all')) {
+    const accounts = ledger.accounts.filter((a) => !a.archived)
+    out.push({ id: 'free', el: (
+      <Box title="Geld" to="/finanzen?tab=vermoegen">
+        <Figures rows={[
+          { label: 'Frei verfügbar', value: eur(r.free), bad: r.free < 0, hint: 'nach Guthaben und offenen Sprüngen' },
+          ...accounts.map((a) => ({ label: a.name, value: eur(ledger.balanceOf(a.id)), bad: ledger.balanceOf(a.id) < 0 })),
+        ]} />
+      </Box>
+    ) })
+    const now = computeResults(ledger, entries, year), before = computeResults(ledger, entries, prev)
+    out.push({ id: 'result', el: <Box title={`Ergebnis ${year}`} to="/finanzen?tab=ergebnis"><Figures rows={[{ label: year, value: eur(now.result), bad: now.result < 0, hint: 'bis heute' }, { label: prev, value: eur(before.result), bad: before.result < 0, hint: 'ganzes Jahr' }]} /></Box> })
+  }
+  if (can('aircraft.edit')) {
+    const max = Math.max(1, ...aircraft.map((a) => minutesOf(entries, a.reg, year)))
+    out.push({ id: 'use', el: (
+      <Box title={`Flugstunden ${year} je Flugzeug`} to="/finanzen?tab=ergebnis" link={can('billing.view.all') ? 'Auswertung' : ' '}>
+        <div className="space-y-2">{aircraft.map((a) => { const min = minutesOf(entries, a.reg, year); return <div key={a.id} className="grid grid-cols-[80px_1fr_56px] items-center gap-3 text-sm"><span>{a.reg}</span><div className="h-2.5 rounded-full bg-slate-100"><div className="h-2.5 rounded-full bg-brand" style={{ width: `${(min / max) * 100}%` }} /></div><span className="text-right tabular-nums">{hours(min)} h</span></div> })}</div>
+      </Box>
+    ) })
+  }
+  if (can('members.edit')) {
+    const joined = apps.filter((a) => a.kind === 'Neu' && a.date.endsWith(year)).length, left = apps.filter((a) => a.kind === 'Beendigung' && a.date.endsWith(year)).length
+    out.push({ id: 'count', el: <Box title="Mitglieder" to="/mitglieder"><Figures rows={[{ label: 'Aktiv', value: String(members.filter((m) => m.membership === 'aktiv').length) }, { label: `Zugänge / Abgänge ${year}`, value: `${joined} / ${left}` }]} /></Box> })
+  }
+  if (hasAccount(me.id)) {
+    const b = ledger.balances[me.id] ?? 0
+    out.push({ id: 'account', el: <Box title="Mein Betriebskonto" to="/mein-konto" link="Bewegungen"><Figures rows={[{ label: b < 0 ? 'Im Minus' : 'Guthaben', value: eur(b), bad: b < 0 }]} /></Box> })
+  }
+  if (can('afp.create')) {
+    const mine = entries.filter((e) => e.pilot === me.name)
+    const sum = (f: (d: string) => boolean) => mine.filter((e) => f(e.date)).reduce((n, e) => n + e.minutes, 0)
+    const last = mine[0]
+    out.push({ id: 'hours', el: <Box title="Meine Flugstunden" to="/bordbuch" link="Bordbuch"><Figures rows={[{ label: 'Dieser Monat', value: `${hours(sum((d) => d.endsWith(dmy(TODAY_ISO).slice(3))))} h` }, { label: year, value: `${hours(sum((d) => d.endsWith(year)))} h`, hint: last ? `zuletzt ${last.date.slice(0, 6)}` : undefined }]} /></Box> })
+  }
+  // Whoever has no club figures starts with the own ones.
+  return can('billing.view.all') || can('manifest.operation_days.edit') ? out : [...out].reverse()
 }

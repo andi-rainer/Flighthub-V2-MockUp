@@ -19,17 +19,17 @@ export const masterShort = (id?: string) => {
  * Read only for people who cannot assign, on closed days and once the flight has left.
  */
 export function MasterPick({ booking, onPicked, className }: { booking: TandemBooking; onPicked?: () => void; className?: string }) {
-  const { bookings, setBookings, loads, days, can, memberCan } = useApp()
+  const { bookings, setBookings, loads, days, can } = useApp()
   const day = days.find((d) => d.id === booking.dayId)
   const load = loads.find((l) => l.jumpers.some((j) => j.bookingId === booking.id))
   const locked = !can('manifest.jumpers.assign') || !(day?.status === 'geplant' || day?.status === 'aktiv') || load?.status === 'in_air' || load?.status === 'gelandet'
   const today = (id: string) => bookings.filter((b) => b.dayId === booking.dayId && b.state === 'gebucht' && b.masterId === id).length
   const takenOnFlight = (id: string) => !!load && load.jumpers.some((j) => j.bookingId !== booking.id && j.kind === 'tandem' && bookings.find((b) => b.id === j.bookingId)?.masterId === id)
-  const allow = (m: Member) => m.id === booking.masterId || (memberCan(m.id, 'manifest.tandem.master') && !takenOnFlight(m.id))
+  const allow = (m: Member) => m.id === booking.masterId || !takenOnFlight(m.id)
   if (locked) return booking.masterId ? <span className={className}>{members.find((m) => m.id === booking.masterId)?.name}</span> : <Badge tone="warn">Master fehlt</Badge>
   return (
     <MemberPicker ariaLabel="Tandemmaster" className={className} value={booking.masterId} placeholder="Tandemmaster wählen" clearable
       onChange={(id) => { setBookings((all) => all.map((b) => (b.id === booking.id ? { ...b, masterId: id || undefined } : b))); onPicked?.() }}
-      allow={allow} rank={(m) => today(m.id)} rankHint="Wenigste Tandems heute zuerst" info={(m) => `${today(m.id)} heute`} />
+      can="manifest.tandem.master" allow={allow} rank={(m) => today(m.id)} rankHint="Wenigste Tandems heute zuerst" info={(m) => `${today(m.id)} heute`} />
   )
 }

@@ -5,7 +5,8 @@ import { TODAY_ISO, useApp } from '../../state'
 import { ActionPanel, Badge, Button, Field, field } from '../../ui'
 import { dmy } from '../manifest/data'
 import { useActor } from '../tickets/parts'
-import { STATE_LABEL, STATE_TONE, type MemberDocView } from './memberDocs'
+import { STATE_LABEL, STATE_TONE, dutyText, type DocType, type MemberDocView } from './memberDocs'
+import { addMonths } from '../tickets/data'
 
 const input = `${field} w-full`
 const stamp = () => `${TODAY_ISO} ${new Date().toTimeString().slice(0, 5)}`
@@ -17,8 +18,11 @@ const stamp = () => `${TODAY_ISO} ${new Date().toTimeString().slice(0, 5)}`
  * Used in the member file, in the manifest and on the own start page.
  */
 export default function MemberDocuments({ memberId, title = 'Ausweise und Lizenzen' }: { memberId: string; title?: string }) {
-  const { docsOf, persona, can } = useApp()
+  const { docsOf, persona, can, dutiesOf, fnName } = useApp()
   const docs = docsOf(memberId)
+  /** What a function needs and is not there at all; what ran out is visible on the document itself. */
+  const gaps = dutiesOf(memberId).filter((d) => d.state === 'fehlt')
+  const rests = dutiesOf(memberId).filter((d) => d.rests && d.state === 'abgelaufen')
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const staff = can('documents.approve')
@@ -32,13 +36,15 @@ export default function MemberDocuments({ memberId, title = 'Ausweise und Lizenz
           <div key={d.id}>
             <button onClick={() => setOpen(open === d.id ? null : d.id)} className="flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:bg-slate-50">
               <span className="flex min-w-0 items-center gap-2">{open === d.id ? <ChevronDown size={14} className="shrink-0 text-muted" /> : <ChevronRight size={14} className="shrink-0 text-muted" />}<span className="truncate font-medium">{d.label}</span>{d.number && <span className="text-xs text-muted">{d.number}</span>}</span>
-              <span className="flex shrink-0 items-center gap-2 text-muted">bis {dmy(d.expires)}{d.submitted && <Badge tone="info">zur Prüfung</Badge>}<Badge tone={STATE_TONE[d.state]}>{STATE_LABEL[d.state]}</Badge></span>
+              <span className="flex shrink-0 items-center gap-2 text-muted">{d.expires ? `bis ${dmy(d.expires)}` : 'unbefristet'}{d.submitted && <Badge tone="info">zur Prüfung</Badge>}<Badge tone={STATE_TONE[d.state]}>{STATE_LABEL[d.state]}</Badge></span>
             </button>
             {open === d.id && <div className="pb-3 pl-6"><Detail memberId={memberId} doc={d} staff={staff} own={own} /></div>}
           </div>
         ))}
-        {docs.length === 0 && <p className="py-2 text-sm text-muted">Keine erfasst.</p>}
+        {gaps.map((d) => <div key={d.fn + d.req.id} className="flex items-center justify-between gap-3 py-2.5 pl-6 text-sm"><span><span className="font-medium">{dutyText(d)}</span> <span className="text-muted">für {fnName(d.fn)}</span></span><Badge tone={d.rests ? 'bad' : d.req.must ? 'warn' : 'neutral'}>{d.rests ? 'Funktion ruht' : d.req.must ? 'Pflicht' : 'empfohlen'}</Badge></div>)}
+        {docs.length === 0 && gaps.length === 0 && <p className="py-2 text-sm text-muted">Keine erfasst.</p>}
       </div>
+      {rests.length > 0 && <div className="mt-2 space-y-1 text-sm text-bad">{rests.map((d) => <div key={d.fn + d.req.id}>{fnName(d.fn)} ruht: {dutyText(d)}</div>)}</div>}
     </div>
   )
 }
@@ -96,15 +102,17 @@ interface RenewValues { expires: string; number: string }
 
 /** A newer document: the new expiry date and number. Staff confirm they checked the original; a member only announces it. */
 function RenewForm({ doc, staff, onDone, onCancel }: { doc: MemberDocView; staff: boolean; onDone: (v: RenewValues) => void; onCancel: () => void }) {
-  const [expires, setExpires] = useState('')
+  const { docTypes } = useApp()
+  const type = docTypes.find((t) => t.id === doc.typeId)
+  const [date, setDate] = useState('')
   const [number, setNumber] = useState(doc.number ?? '')
   const [seen, setSeen] = useState(false)
-  const min = (doc.expires > TODAY_ISO ? doc.expires : TODAY_ISO)
-  const ok = expires > min && (!staff || seen)
+  const expires = expiryOf(type, date)
+  const ok = (type?.validity === 'unbefristet' || expires > (doc.expires > TODAY_ISO ? doc.expires : TODAY_ISO)) && (!staff || seen)
   return (
     <ActionPanel title={staff ? `${doc.label} erneuern` : `Neues Dokument für ${doc.label}`} confirm={staff ? 'Erneuern' : 'Zur Prüfung melden'} disabled={!ok} onConfirm={() => onDone({ expires, number })} onCancel={onCancel}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Neu gültig bis"><input type="date" aria-label="Neu gültig bis" min={min} value={expires} onChange={(e) => setExpires(e.target.value)} className={input} /></Field>
+        <DateOf type={type} value={date} onChange={setDate} />
         <Field label="Nummer (optional)"><input aria-label="Nummer" value={number} onChange={(e) => setNumber(e.target.value)} className={input} /></Field>
       </div>
       {staff && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />Ich habe das Original geprüft</label>}
@@ -112,25 +120,40 @@ function RenewForm({ doc, staff, onDone, onCancel }: { doc: MemberDocView; staff
   )
 }
 
-/** A document that does not exist yet (staff). It is entered as checked. */
+/** A document that does not exist yet (staff). It is entered as checked. The kind says whether an expiry date, a day of issue or nothing is asked. */
 function NewDoc({ memberId, onClose }: { memberId: string; onClose: () => void }) {
-  const { setMemberDocs } = useApp()
+  const { setMemberDocs, docTypes } = useApp()
   const { guarded } = useSession()
   const actor = useActor()
-  const [label, setLabel] = useState('')
-  const [expires, setExpires] = useState('')
+  const [typeId, setTypeId] = useState(docTypes[0]?.id ?? '')
+  const [date, setDate] = useState('')
   const [number, setNumber] = useState('')
   const [seen, setSeen] = useState(false)
-  const ok = label.trim() !== '' && expires > TODAY_ISO && seen
-  const save = () => guarded('documents.approve', () => { setMemberDocs(memberId, (all) => [...all, { id: `${memberId}-${Date.now()}`, label: label.trim(), expires, number: number.trim() || undefined, history: [{ at: stamp(), by: actor, text: `Erfasst, gültig bis ${dmy(expires)}, Original geprüft` }] }]); onClose() })
+  const type = docTypes.find((t) => t.id === typeId)
+  const expires = expiryOf(type, date)
+  const ok = !!type && seen && (type.validity === 'unbefristet' || (!!date && expires > TODAY_ISO))
+  const save = () => guarded('documents.approve', () => { setMemberDocs(memberId, (all) => [...all, { id: `${memberId}-${Date.now()}`, typeId, issued: type!.validity === 'dauer' ? date : undefined, expires, number: number.trim() || undefined, history: [{ at: stamp(), by: actor, text: `Erfasst${expires ? `, gültig bis ${dmy(expires)}` : ''}, Original geprüft` }] }]); onClose() })
   return (
     <ActionPanel title="Dokument hinzufügen" confirm="Hinzufügen" disabled={!ok} onConfirm={save} onCancel={onClose}>
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Bezeichnung"><input aria-label="Bezeichnung" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="z. B. Lizenz B" className={input} /></Field>
-        <Field label="Gültig bis"><input type="date" aria-label="Gültig bis" min={TODAY_ISO} value={expires} onChange={(e) => setExpires(e.target.value)} className={input} /></Field>
+        <Field label="Dokumentart"><select aria-label="Dokumentart" value={typeId} onChange={(e) => { setTypeId(e.target.value); setDate('') }} className={input}>{docTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+        <DateOf type={type} value={date} onChange={setDate} />
         <Field label="Nummer (optional)"><input aria-label="Nummer" value={number} onChange={(e) => setNumber(e.target.value)} className={input} /></Field>
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} />Ich habe das Original geprüft</label>
     </ActionPanel>
+  )
+}
+
+/** The expiry date from what was typed: the date itself, or the day of issue plus the fixed time of the kind. */
+const expiryOf = (type: DocType | undefined, date: string) => (!date || type?.validity === 'unbefristet' ? '' : type?.validity === 'dauer' ? addMonths(date, type.months ?? 12) : date)
+function DateOf({ type, value, onChange }: { type?: DocType; value: string; onChange: (v: string) => void }) {
+  if (!type || type.validity === 'unbefristet') return <Field label="Gültig bis"><div className="flex h-9 items-center text-sm text-muted">unbefristet</div></Field>
+  const issued = type.validity === 'dauer'
+  return (
+    <Field label={issued ? 'Ausgestellt am' : 'Gültig bis'}>
+      <input type="date" aria-label={issued ? 'Ausgestellt am' : 'Gültig bis'} min={issued ? undefined : TODAY_ISO} max={issued ? TODAY_ISO : undefined} value={value} onChange={(e) => onChange(e.target.value)} className={input} />
+      {issued && value && <span className="mt-0.5 block text-xs text-muted">gültig bis {dmy(addMonths(value, type.months ?? 12))}</span>}
+    </Field>
   )
 }

@@ -39,5 +39,5 @@ Setzt passende Vorgaben, die der Verein ändern kann: Steuerbereiche und Kontenp
 
 ## Stand Mock-up
 
-- Länderprofil, Benachrichtigungen und Sicherheit fehlen; Sprungbetrieb (dort „Skydive“) ist nicht in Tandem und Sportspringer geteilt; Schulung, Online-Anträge, Umsatzsteuer und SEPA sind keine Schalter.
-- Ausschalten geht trotz offener Vorgänge; Funktionen und Rechte des Moduls bleiben sichtbar.
+- Die Werte der Länderprofile sind Vorgaben zum Zeigen und vor dem Einsatz zu prüfen.
+- Umsatzsteuer lässt sich einschalten, hat aber noch keine Wirkung.

@@ -2,6 +2,7 @@ import { Download, FileCheck2, FileText, Link2 } from 'lucide-react'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { eur, type BankLine } from '../../data'
+import { useApp } from '../../state'
 import { Button, useConfirm } from '../../ui'
 import { dmy } from '../manifest/data'
 import { DIFF_LABEL, type Ledger } from './ledger'
@@ -29,13 +30,14 @@ export default function LineReceipts({ line, ledger, locked = false, booked, onI
   const [report, setReport] = useState<string | null>(null)
   const reportOf = (id: string | null) => (id ? ledger.dayReports.find((d) => d.receiptId === id) : undefined)
   const show = (v: typeof sub) => { setSub(v); onDialog(v !== null) }
-  const ro = locked || ledger.isLocked(line.date)
+  const closed = locked || ledger.isLocked(line.date)
+  const ro = closed || !useApp().can('billing.bank.manage')
   const rs = receiptsOf(line, ledger)
   const docs = ownDocsOf(line, ledger)
   const ex = ledger.exempt[line.id]
   const { want, covered } = coverageOf(line, ledger)
   const rest = receiptTarget(line, ledger) - rs.reduce((n, r) => n + shareOf(line, r), 0) - diffCents(line, ledger)
-  const fits = !ro && rest > 0 ? ledger.receipts.filter((r) => !r.lineId && !ledger.expenseOf(r.id) && shareOf(line, r) === rest).slice(0, 2) : []
+  const fits = !ro && rest > 0 ? ledger.receipts.filter((r) => !r.lineId && !r.parts?.length && !ledger.expenseOf(r.id) && shareOf(line, r) === rest).slice(0, 2) : []
   const missing = booked && needsProof(line, ledger) && rs.length === 0
   const own = ownStateOf(line, ledger)
   const mayCountersign = useCountersign()(ex)
@@ -78,7 +80,7 @@ export default function LineReceipts({ line, ledger, locked = false, booked, onI
         {missing && ex && (
           <div className={own === 'gedeckt' || ex.reason === STATEMENT ? 'rounded-lg bg-ok-soft px-3 py-2 text-ok' : 'rounded-lg bg-warn-soft px-3 py-2 text-amber-900'}>
             <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1">{ex.reason === STATEMENT ? 'Kontoauszug genügt' : own === 'gedeckt' ? 'Durch Eigenbeleg gedeckt' : own === 'unterschrift' ? 'Zweite Unterschrift fehlt' : ex.reason === LATER ? 'Beleg kommt später' : 'Beleg fehlt'}{ex.reason !== LATER && ex.reason !== STATEMENT && `: ${ex.reason}`} <span className="text-xs">({ex.own?.first?.by ?? ex.by} am {ex.own?.first?.at ?? ex.at}{ex.own?.second ? `, ${ex.own.second.by} am ${ex.own.second.at}` : ''})</span></span>
-              {own === 'unterschrift' && !ro && mayCountersign && <button onClick={() => show('sign')} className="text-xs font-medium text-brand">Gegenzeichnen</button>}
+              {own === 'unterschrift' && !closed && mayCountersign && <button onClick={() => show('sign')} className="text-xs font-medium text-brand">Gegenzeichnen</button>}
               {ex.own ? <button onClick={() => setDoc(!doc)} className="text-xs font-medium text-brand">{doc ? 'Eigenbeleg ausblenden' : `Eigenbeleg ${ex.own.no}`}</button>
                 : !ro && ex.reason !== STATEMENT && <button onClick={() => show('own')} className="text-xs font-medium text-brand">Eigenbeleg erstellen</button>}
             </div>

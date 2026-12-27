@@ -1,12 +1,12 @@
-import { FileText, ShoppingBag } from 'lucide-react'
+import { ShoppingBag } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { eur } from '../../data'
 import { flightNo, useApp, type Load } from '../../state'
-import { Badge, Button, Card, Drawer, RowMenu, Segmented, Switch, type RowAction } from '../../ui'
-import { nameOf } from '../members/data'
-import PdfSheet from '../members/PdfSheet'
-import { fullName, stageLabel, stageOf, tandemJumper, windowLabel, type BookingSource, type ManifestDay, type TandemBooking, type TandemWindow } from './data'
+import { Badge, Button, Card, ConfirmDialog, Drawer, RowMenu, Segmented, Switch, type RowAction } from '../../ui'
+import { ContractDrawer } from './Contract'
+import { useKiosks } from './kiosk'
+import { fullName, guestKg, stageLabel, stageOf, tandemJumper, windowLabel, type BookingSource, type ManifestDay, type TandemBooking, type TandemWindow } from './data'
 import { slots } from './slots'
 import { MasterPick } from './TandemMaster'
 import { GuestPayDrawer, PayBadge, useGuestPay } from './GuestPayment'
@@ -19,7 +19,8 @@ const field = 'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm
  * expected, may be planned on a flight before arriving, checks in with the signed contract and then waits for the flight.
  */
 export default function Bookings({ day, capacity }: { day: ManifestDay; capacity: number }) {
-  const { bookings, setBookings, loads, setLoads, setDays, can, forms } = useApp()
+  const { bookings, setBookings, loads, setLoads, setDays, can, settings } = useApp()
+  const kiosks = useKiosks(day.id)
   const nav = useNavigate()
   const [adding, setAdding] = useState(false)
   const [cancelling, setCancelling] = useState<TandemBooking | null>(null)
@@ -63,20 +64,25 @@ export default function Bookings({ day, capacity }: { day: ManifestDay; capacity
         <PayBadge pay={pay} name={fullName(b)} onOpen={editable && guestPay.mayClear ? () => setPayFor(b) : undefined} />
         {editable && <MasterPick booking={b} className="w-52 shrink-0" />}
         <Badge tone={stageTone[stage]}>{l && stage !== 'wartend' ? `Flug ${flightNo(loads, l)} · ${l.time}` : stageLabel[stage]}</Badge>
+        {guestKg(settings, b.weight) && <Badge tone={guestKg(settings, b.weight)!.tone}>{guestKg(settings, b.weight)!.label}</Badge>}
+        {b.timeTold && <Badge tone="info">{b.timeTold} mitgeteilt</Badge>}
         {b.checkin && <Badge tone="ok">Vertrag ✓</Badge>}
-        {day.status === 'aktiv' && !b.checkin && mayCheckIn && <Button onClick={() => nav(`/checkin/${day.id}?b=${b.id}`)}>Check-in</Button>}
+        {day.status === 'aktiv' && !b.checkin && mayCheckIn && <Button onClick={() => { if (!kiosks.here) kiosks.pair('Dieses Gerät'); nav(`/checkin/${day.id}?b=${b.id}`) }}>Check-in</Button>}
         {actions(b).length > 0 && <RowMenu actions={actions(b)} />}
       </div>
     )
   }
 
+  // Tageskontingent: the guest booked the day only and hears the time as soon as the flight is planned.
+  const untold = day.windows.some((w) => w.mode === 'tag') ? mine.filter((b) => { const l = loadOf(b); return l && b.timeTold !== l.time && l.status === 'geplant' }) : []
+  const [telling, setTelling] = useState(false)
   const withoutWindow = mine.filter((b) => !b.windowId || !day.windows.some((w) => w.id === b.windowId))
   return (
     <div className="space-y-5">
       <Card className="p-4">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold"><ShoppingBag size={16} /> Im Shop buchbar</div>
-          {editable && mayManage && <Button onClick={() => setAdding(true)}>Gast anlegen</Button>}
+          {editable && mayManage && <span className="flex gap-2">{untold.length > 0 && <Button onClick={() => setTelling(true)}>Flugzeiten mitteilen ({untold.length})</Button>}<Button onClick={() => setAdding(true)}>Gast anlegen</Button></span>}
         </div>
         <ul className="divide-y divide-line text-sm">
           {day.windows.map((w) => {
@@ -110,18 +116,13 @@ export default function Bookings({ day, capacity }: { day: ManifestDay; capacity
         </section>
       )}
 
+      <ConfirmDialog open={telling} title="Flugzeiten mitteilen?" confirm="Ja, senden" lines={untold.map((b) => `${fullName(b)} · ${loadOf(b)?.time} Uhr · ${b.email ?? b.phone ?? 'keine Adresse'}`)} onCancel={() => setTelling(false)} onConfirm={() => { const ids = new Map(untold.map((b) => [b.id, loadOf(b)!.time])); setBookings((all) => all.map((b) => (ids.has(b.id) ? { ...b, timeTold: ids.get(b.id) } : b))); setTelling(false) }} />
       {payFor && <GuestPayDrawer booking={payFor} onClose={() => setPayFor(null)} />}
       <GuestDrawer open={adding} day={day} onClose={() => setAdding(false)} countIn={countIn} />
       <Drawer open={!!cancelling} title="Buchung stornieren" onClose={() => setCancelling(null)}>
         {cancelling && <CancelForm b={cancelling} onClose={() => setCancelling(null)} onCancel={() => { patch(cancelling.id, { state: 'storniert' }); setCancelling(null) }} />}
       </Drawer>
-      <Drawer open={!!contract} title={contract ? `Beförderungsvertrag · ${fullName(contract)}` : ''} size="xl" onClose={() => setContract(null)}>
-        {contract?.checkin && (() => {
-          const f = forms.find((x) => x.id === 'befoerderung'), v = f?.versions.find((x) => x.status === 'aktiv')
-          return f && v ? <PdfSheet title={nameOf(f, contract.checkin.lang)} version={v} answers={contract.checkin.answers} signedAt={contract.checkin.at} channel="Vor Ort" lang={contract.checkin.lang} /> : null
-        })()}
-        <div className="mt-3 flex items-center gap-2 text-xs text-muted"><FileText size={14} /> {contract?.checkin?.pdf}</div>
-      </Drawer>
+      {contract && <ContractDrawer booking={contract} onClose={() => setContract(null)} />}
     </div>
   )
 }
@@ -139,7 +140,7 @@ function CancelForm({ b, onCancel }: { b: TandemBooking; onClose: () => void; on
 
 /** A guest booked by phone or at the desk. Online bookings come from the shop. */
 function GuestDrawer({ open, day, onClose, countIn }: { open: boolean; day: ManifestDay; onClose: () => void; countIn: (w: TandemWindow) => number }) {
-  const { setBookings } = useApp()
+  const { setBookings, settings } = useApp()
   const [first, setFirst] = useState(''), [last, setLast] = useState(''), [kg, setKg] = useState(''), [phone, setPhone] = useState(''), [voucher, setVoucher] = useState('')
   const [source, setSource] = useState<BookingSource>('Telefon')
   const [windowId, setWindowId] = useState('')
@@ -159,13 +160,14 @@ function GuestDrawer({ open, day, onClose, countIn }: { open: boolean; day: Mani
           <label className="block text-sm font-medium">Gewicht (kg)<input inputMode="numeric" value={kg} onChange={(e) => setKg(e.target.value.replace(/\D/g, ''))} className={field} /></label>
           <label className="block text-sm font-medium">Telefon<input value={phone} onChange={(e) => setPhone(e.target.value)} className={field} /></label>
         </div>
+        {guestKg(settings, Number(kg)) && <div className={`rounded-lg px-3 py-2 text-sm font-medium ${guestKg(settings, Number(kg))!.tone === 'bad' ? 'bg-bad-soft text-bad' : 'bg-warn-soft text-amber-900'}`}>{guestKg(settings, Number(kg))!.tone === 'bad' ? `Über dem Höchstgewicht (${settings.guestMaxKg} kg)` : `Über der Warnschwelle (${settings.guestWarnKg} kg)`}</div>}
         <label className="block text-sm font-medium">Zeitfenster
           <select value={windowId} onChange={(e) => setWindowId(e.target.value)} className={field}>
             <option value="">Ohne Fenster</option>
             {day.windows.map((w) => <option key={w.id} value={w.id} disabled={countIn(w) >= w.capacity}>{windowLabel(w)}{countIn(w) >= w.capacity ? ' (voll)' : ''}</option>)}
           </select>
         </label>
-        <label className="block text-sm font-medium">Voucher-Code (optional)<input value={voucher} onChange={(e) => setVoucher(e.target.value)} placeholder="Ohne Code zahlt der Gast beim Abschluss" className={field} /></label>
+        <label className="block text-sm font-medium">Gutschein-Code (optional)<input value={voucher} onChange={(e) => setVoucher(e.target.value)} placeholder="Ohne Code zahlt der Gast beim Abschluss" className={field} /></label>
       </div>
     </Drawer>
   )

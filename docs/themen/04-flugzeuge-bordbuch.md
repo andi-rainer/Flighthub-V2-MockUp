@@ -46,7 +46,6 @@
 
 ## Stand Mock-up
 
-- Drag and Drop, Echtzeit, Warnschwellen, Stundenzähler, Dichte, Schulung, Ausnahmen von einer Sperre und die Prüfung der lückenlosen Folge fehlen.
-- Zahler ist nicht vorbelegt; „gekauft, Beleg fehlt“ geht noch ohne Eigenbeleg.
-- Entfällt ein Sprungtag, rücken Reservierungen auf Standby nicht automatisch nach.
-- Verrechnete Flüge sind noch änderbar.
+- Reservierungen lassen sich nicht ziehen; keine Echtzeit.
+- Das Lesen von Belegen ist erfunden, nicht erkannt.
+- Der Import bestehender Bordbuchdaten fehlt.

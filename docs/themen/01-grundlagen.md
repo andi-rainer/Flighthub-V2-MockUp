@@ -48,9 +48,9 @@ Die Startseite setzt sich aus Bausteinen zusammen, die an Rechten hängen. Reihe
 
 | Rolle | Zu tun | Als Nächstes | Zahlen |
 |---|---|---|---|
-| Mitglied | eigene Dokumente laufen ab, offene Rechnung | eigene Reservierungen, Dienste, Sprungtage | Stand des Betriebskontos |
+| Mitglied | eigene Dokumente laufen ab, offene Rechnung | eigene Reservierungen, Dienste, Sprungtage; Springer am laufenden Sprungtag: eigener Check-in | Stand des Betriebskontos |
 | Pilot | AFP starten, Tankbelege fehlen | nächster Flug | eigene Flugstunden (Monat, Jahr) |
-| Manifest-Koordinator | Tag starten, Pflichtdienst fehlt, Tag abschließen | laufender oder nächster Sprungtag | Flüge, Springer, Tandems des Tages |
+| Manifest-Koordinator | Tag starten, Pflichtdienst fehlt, Tag abschließen | laufender oder nächster Sprungtag mit Flügen, Springern, Tandems und eigenem Check-in | |
 | Chefpilot | Wartung und Dokumente fällig, Flüge prüfen | geplante Wartung | Auslastung je Flugzeug |
 | Schriftführer | Anträge entscheiden, gemeldete Dokumente prüfen | Austritte, ablaufende Dokumente | Mitglieder, Zu- und Abgänge |
 | Kassier | Buchungen zuordnen, Auslagen prüfen, Tage prüfen, Flüge verrechnen, Monat abschließen | fällige Rechnungen und Forderungen | Kontostände, frei verfügbar (siehe [Finanzen](08-finanzen.md)) |
@@ -64,6 +64,6 @@ Die Startseite setzt sich aus Bausteinen zusammen, die an Rechten hängen. Reihe
 
 ## Stand Mock-up
 
-- Oberfläche nur auf Deutsch; keine Echtzeit; Handy-Ansicht nicht geprüft.
-- Die Übersicht zeigt je Person genau eine Rolle statt zusammengeführter Bausteine; eigene Ansichten für Chefpilot, Schriftführer und Obmann fehlen.
-- Alle Mails stehen unter „Shop und Mails“ statt in einem eigenen Bereich.
+- Oberfläche nur auf Deutsch; die Texte der Mails, Formulare und öffentlichen Seiten gibt es in beiden Sprachen.
+- Keine Echtzeit, keine Installation auf dem Startbildschirm, Handy-Ansicht nicht geprüft.
+- Mails werden nicht gesendet. Das Protokoll mit Zustellstatus zeigt feste Beispiele; beim betroffenen Datensatz steht die Mail nur zum Teil.

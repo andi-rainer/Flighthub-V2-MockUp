@@ -1,15 +1,17 @@
 import clsx from 'clsx'
 import { FileCheck2, Plus, X } from 'lucide-react'
 import { useState } from 'react'
-import { eur, members, type BankLine, type Part, type SingleTarget, type Split, type Target } from '../../data'
+import { eur, members, payoutReports, type BankLine, type Part, type SingleTarget, type Split, type Target } from '../../data'
 import MemberPicker from '../../MemberPicker'
 import { Badge, Button, Drawer, Segmented } from '../../ui'
+import { useSession } from '../../session/session'
 import { useApp } from '../../state'
 import { dmy } from '../manifest/data'
 import { field } from '../tickets/parts'
-import { fullName, refundOpen } from '../tickets/data'
+import { fullName, openAmount, refundOpen } from '../tickets/data'
 import { payTarget } from '../tickets/payments'
 import LineReceipts from './LineReceipts'
+import { loanRest, monthInterest } from './loans'
 import { type Ledger } from './ledger'
 import { cents, confLabel, Dot, euros } from './parts'
 import { suggestionOf, useRules } from './ruleStore'
@@ -26,7 +28,7 @@ let draftKey = 1
  * must add up to the whole amount before the booking is possible.
  */
 export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledger; onClose: () => void }) {
-  const { hasAccount, vouchers, tickets, loads, persona } = useApp()
+  const { hasAccount, vouchers, tickets, loads, persona, can } = useApp()
   const type = line.amount < 0 ? 'Kosten' : 'Ertrag'
   const rules = useRules()
   const suggestion = suggestionOf(line, ledger, rules)
@@ -38,8 +40,8 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
   const flown = (bookingId?: string) => !!bookingId && loads.some((l) => l.status === 'gelandet' && l.jumpers.some((j) => j.bookingId === bookingId && !j.noShow))
   /** Open payments (incoming) or open refunds (outgoing) of vouchers and tickets. A checked transfer confirmation comes first, a guest who already flew even more so. */
   const payables = [
-    ...(line.amount > 0 ? vouchers.filter((v) => !v.paid && v.status !== 'cancelled').map((v) => ({ code: v.code, what: 'Gutschein' as const, buyer: v.buyer, price: v.price, proof: v.proof, flown: flown(v.bookingId) })) : []),
-    ...tickets.filter((t) => (line.amount > 0 ? !t.paid && t.status !== 'cancelled' : refundOpen(t))).map((t) => ({ code: t.code, what: 'Ticket' as const, buyer: t.buyer, price: t.price, proof: t.proof, flown: flown(t.bookingId) })),
+    ...(line.amount > 0 ? vouchers.filter((v) => (!v.paid && v.status !== 'cancelled' && v.status !== 'written_off') || !!v.topUpOpen).map((v) => ({ code: v.code, what: 'Gutschein' as const, buyer: v.buyer, price: v.topUpOpen ?? openAmount(v), proof: v.proof, flown: flown(v.bookingId) })) : vouchers.filter(refundOpen).map((v) => ({ code: v.code, what: 'Gutschein' as const, buyer: v.buyer, price: v.price, proof: v.proof, flown: false }))),
+    ...tickets.filter((t) => (line.amount > 0 ? !t.paid && t.status !== 'cancelled' : refundOpen(t))).map((t) => ({ code: t.code, what: 'Ticket' as const, buyer: t.buyer, price: line.amount > 0 ? openAmount(t) : t.price, proof: t.proof, flown: flown(t.bookingId) })),
   ].sort((a, b) => Number(!!b.proof) - Number(!!a.proof) || Number(b.flown) - Number(a.flown))
   const lineReceipts = ledger.receipts.filter((r) => r.lineId === line.id)
   /**
@@ -52,7 +54,7 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
     return known?.length && known.reduce((n, s) => n + s.percent, 0) === 100 ? known : [{ costCenterId: '', categoryId: '', percent: 100 }]
   }
   const draftOf = (t: SingleTarget | undefined, amount: string, receiptId?: string): Draft => ({
-    key: draftKey++, amount, receiptId, mode: t && t.kind !== 'auslage' ? t.kind : (line.amount > 0 && /ÜW/.test(line.text) ? 'konto' : 'buchung'),
+    key: draftKey++, amount, receiptId, mode: t && t.kind !== 'auslage' && t.kind !== 'kredit' ? t.kind : (line.amount > 0 && /ÜW/.test(line.text) ? 'konto' : 'buchung'),
     accountId: t?.kind === 'umbuchung' ? t.accountId : '', counterId: t?.kind === 'umbuchung' ? (counterCandidates(line, t.accountId, ledger)[0]?.id ?? '') : '',
     memberId: t?.kind === 'konto' ? t.memberId : '', payCode: t?.kind === 'zahlung' ? t.code : '', splits: t?.kind === 'buchung' ? t.splits : defaultSplits(receiptId),
   })
@@ -63,6 +65,8 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
     return [draftOf(sug, '')]
   })
   const [hidden, setHidden] = useState(false)
+  const loan = line.amount < 0 ? ledger.loans.find((l) => loanRest(l) > 0 && (Math.abs(l.instalment + line.amount) < 0.005 || line.text.includes(l.purpose))) : undefined
+  const [interest, setInterest] = useState(loan ? euros(Math.round(monthInterest(loan) * 100)) : '')
   const [adding, setAdding] = useState<null | 'cc' | 'cat'>(null)
   const [newName, setNewName] = useState('')
   const single = drafts.length === 1
@@ -81,8 +85,12 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
     return { kind: 'buchung', splits: d.splits }
   }
   const transfer = single && drafts[0].mode === 'umbuchung' ? drafts[0] : null
-  const book = () => {
-    if (transfer) ledger.bookTransferLine(line.id, transfer.accountId, transfer.counterId || undefined)
+  /** The payout of a payment service: its report names the gross amount, the difference is the fee. */
+  const report = transfer && line.amount > 0 ? payoutReports.find((p) => p.accountId === transfer.accountId && Math.abs(p.gross - p.fee - line.amount) < 0.005) : undefined
+  const { guarded } = useSession()
+  const book = () => guarded('billing.bank.manage', () => {
+    if (report) ledger.settlePayout({ lineId: line.id, accountId: report.accountId, no: report.no, gross: report.gross, by: members.find((m) => m.id === persona.memberId)?.name ?? '' })
+    else if (transfer) ledger.bookTransferLine(line.id, transfer.accountId, transfer.counterId || undefined)
     else {
       const by = members.find((m) => m.id === persona.memberId)?.name ?? ''
       const target = build()
@@ -97,18 +105,28 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
       }
     }
     onClose()
-  }
+  })
   const build = (): Target => single ? single1(drafts[0]) : { kind: 'teilung', parts: drafts.map((d): Part => ({ amount: own(d) / 100, target: single1(d), receiptId: d.receiptId })) }
   const fromReceipts = () => setDrafts(lineReceipts.map((r) => draftOf(undefined, euros(Math.round(r.amount * 100)), r.id)).map((d) => ({ ...d, mode: 'buchung' as const })))
 
   return (
     // Hidden, not closed, while a receipt dialog covers it: a closed Drawer drops its content, and the dialog with it.
     <div className={hidden ? 'hidden' : undefined}>
-    <Drawer open title="Zuordnen" size={single ? 'md' : 'xl'} onClose={onClose} footer={<Button variant="primary" size="lg" className="w-full" disabled={!valid} onClick={book}>{transfer ? (transfer.counterId ? 'Umbuchung verknüpfen und buchen' : 'Umbuchung mit Gegenbuchung buchen') : 'Zuordnen'}</Button>}>
+    <Drawer open title="Zuordnen" size={single ? 'md' : 'xl'} onClose={onClose} footer={<Button variant="primary" size="lg" className="w-full" disabled={!valid} onClick={book}>{report ? 'Auszahlung abgleichen' : transfer ? (transfer.counterId ? 'Umbuchung verknüpfen und buchen' : 'Umbuchung mit Gegenbuchung buchen') : valid ? <span className="truncate">{eur(Math.abs(line.amount))} buchen{single ? `: ${ledger.label(build())}` : ` in ${drafts.length} Teilen`}</span> : 'Zuordnen'}</Button>}>
       <div className="space-y-4">
         <div className="flex items-center justify-between rounded-xl bg-slate-50 p-3"><div className="text-sm">{line.text}</div><div className="shrink-0 text-lg font-semibold tabular-nums">{eur(line.amount)}</div></div>
         {suggestion && <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted"><Dot c={suggestion.confidence} /><span>{confLabel(suggestion.confidence)} · {suggestion.why}</span>{suggestion.rule && !suggestion.why.startsWith('Regel') && <Badge>Regel „{suggestion.rule.name}“</Badge>}</div>}
         {!single && <div className={clsx('flex items-center justify-between rounded-lg px-3 py-1.5 text-sm font-medium', remaining === 0 ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-amber-900')}><span>{remaining === 0 ? 'Alles verteilt' : remaining > 0 ? 'Noch zu verteilen' : 'Zu viel verteilt'}</span><span className="tabular-nums">{remaining === 0 ? eur(Math.abs(line.amount)) : eur(Math.abs(remaining) / 100)}</span></div>}
+
+        {loan && (
+          <div className="space-y-2 rounded-xl border border-line p-3 text-sm">
+            <div className="flex justify-between gap-3"><span><b>Rate für Kredit {loan.purpose}</b><span className="block text-xs text-muted">{loan.lender}, offen {eur(loanRest(loan))}</span></span><span className="text-right text-xs text-muted">Tilgung<span className="block text-sm font-medium tabular-nums text-ink">{eur(Math.abs(line.amount) - (cents(interest) || 0) / 100)}</span></span></div>
+            <div className="flex items-end justify-between gap-3">
+              <label className="block font-medium">davon Zinsen (€)<input inputMode="decimal" value={interest} onChange={(e) => setInterest(e.target.value)} className="mt-1 block h-9 w-28 rounded-lg border border-line px-2.5 text-right tabular-nums" /></label>
+              <Button variant="primary" disabled={!(cents(interest) >= 0) || cents(interest) > total} onClick={() => guarded('billing.bank.manage', () => { ledger.payLoan(line.id, loan.id, cents(interest) / 100); onClose() })}>{eur(Math.abs(line.amount))} als Kreditrate buchen</Button>
+            </div>
+          </div>
+        )}
 
         {drafts.map((d, i) => {
           const receipt = ledger.receipts.find((r) => r.id === d.receiptId)
@@ -124,7 +142,15 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
                 </div>
               )}
               <Segmented<Draft['mode']> value={d.mode} onChange={(mode) => patch(d.key, { mode })} options={[{ value: 'konto', label: 'Betriebskonto' }, { value: 'buchung', label: 'Kostenstelle' }, { value: 'zahlung', label: 'Gutschein / Ticket' }, ...(single ? [{ value: 'umbuchung' as const, label: 'Eigenes Konto' }] : [])]} />
-              {d.mode === 'umbuchung' ? (
+              {report && (
+                <div className="divide-y divide-line rounded-lg border border-line text-sm">
+                  <div className="flex justify-between px-3 py-1.5"><span>Auszahlungsbericht {report.no}</span><span className="text-muted">{report.count} Zahlungen</span></div>
+                  <div className="flex justify-between px-3 py-1.5"><span>Von Kunden bezahlt</span><span className="tabular-nums">{eur(report.gross)}</span></div>
+                  <div className="flex justify-between px-3 py-1.5"><span>Gebühr</span><span className="tabular-nums">{eur(-report.fee)}</span></div>
+                  <div className="flex justify-between px-3 py-1.5 font-medium"><span>Auf der Bank</span><span className="tabular-nums">{eur(line.amount)}</span></div>
+                </div>
+              )}
+              {report ? null : d.mode === 'umbuchung' ? (
                 <TransferPicker line={line} ledger={ledger} accounts={ownAccounts} accountId={d.accountId} counterId={d.counterId}
                   onChange={(accountId, counterId) => patch(d.key, { accountId, counterId })} />
               ) : d.mode === 'zahlung' ? (
@@ -154,7 +180,7 @@ export function Assign({ line, ledger, onClose }: { line: BankLine; ledger: Ledg
 
         {!transfer && <div className="border-t border-line pt-3"><LineReceipts line={line} ledger={ledger} booked={false} onDialog={setHidden} /></div>}
 
-        {!transfer && <div className="border-t border-line pt-3 text-sm">
+        {!transfer && can('billing.cost_centers.manage') && <div className="border-t border-line pt-3 text-sm">
           {adding ? (
             <div className="flex gap-2"><input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={adding === 'cc' ? 'Name der Kostenstelle' : `Name der ${type === 'Kosten' ? 'Kostenart' : 'Ertragsart'}`} className={`${field} w-full`} />
               <Button variant="primary" disabled={!newName.trim()} onClick={() => { adding === 'cc' ? ledger.addCostCenter(newName.trim(), 'Allgemein') : ledger.addCategory(newName.trim(), type, false); setNewName(''); setAdding(null) }}>Anlegen</Button>

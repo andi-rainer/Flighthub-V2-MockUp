@@ -4,9 +4,10 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { fmtAbs } from '../dates'
 import { aircraft, members, type Member } from '../data'
-import { flightNo, useApp, type AfpData, type FlightTimes, type Load } from '../state'
+import { flightNo, useApp, type AfpData, type AfpResult, type FlightTimes, type Supply, type Load } from '../state'
 import MemberPicker from '../MemberPicker'
-import { Badge, Banner, Button, Card, Drawer, Segmented, Switch } from '../ui'
+import { Badge, Banner, Button, Card, ConfirmDialog, Drawer, Segmented, Switch } from '../ui'
+import CounterFields, { NO_COUNTERS, readCounters, type CounterText } from './logbook/CounterFields'
 import { FuelAdjustFields, FuelMissingNotice, useFuelAdjust } from './fuel/FuelAdjust'
 import { SupplyFields, useSupplyForm } from './SupplyReceipt'
 import SignaturePad from './members/SignaturePad'
@@ -36,6 +37,10 @@ const nowHm = () => { const d = new Date(); return `${String(d.getHours()).padSt
 const STEPS = ['Flug', 'Beladung', 'Treibstoff', 'Prüfung', 'Zeiten'] as const
 const TIMES: [keyof FlightTimes, string][] = [['off', 'Off-block'], ['to', 'Take-off'], ['ld', 'Landing'], ['on', 'On-block']]
 
+/** The shortest flight time to an alternate a pilot can plan with. */
+const ALT_MIN = 5
+/** Two fill-ups of the same flight (before and after a new release) are one in the Bordbuch. */
+const addSupply = (a?: Supply, b?: Supply): Supply | undefined => (!a || !b ? a ?? b : { ...b, amount: a.amount + b.amount, receipt: a.receipt.state === 'fehlt' ? a.receipt : b.receipt, receiptId: b.receiptId ?? a.receiptId })
 interface Pax { id: number; name: string; kg: number }
 let seq = 1
 /** Only skydive loads come with weights, from the manifest. Charter and private flights: the pilot enters every weight himself. */
@@ -43,6 +48,10 @@ const fromLoad = (load: Load | undefined, masterOf: (bookingId?: string) => Memb
   j.kind === 'tandem'
     ? [{ id: seq++, name: j.name.replace('Tandem: ', ''), kg: (j.weight ?? 0) + GEAR_KG }, { id: seq++, name: masterOf(j.bookingId)?.name ?? 'Tandem-Master', kg: (masterOf(j.bookingId)?.weight ?? TM_KG) + GEAR_KG }]
     : [{ id: seq++, name: j.name, kg: (j.weight ?? 0) + GEAR_KG }])
+
+/** The load of a released plan was changed in the manifest since: the release no longer fits the flight. */
+export const loadChanged = (load: Load, afp: AfpResult | undefined, masterOf: (bookingId?: string) => Member | undefined) =>
+  !!afp && !afp.times?.off && JSON.stringify(fromLoad(load, masterOf).map((p) => [p.name, p.kg])) !== JSON.stringify((afp.data?.loadPax ?? []).map((p) => [p.name, p.kg]))
 
 export default function FlightPage() {
   const { key = '' } = useParams()
@@ -61,7 +70,7 @@ function FlightGate({ source, on }: { source: FlightSource; on: boolean }) {
 
 function Flight({ source }: { source: FlightSource }) {
   const nav = useNavigate()
-  const { loads, setLoads, bookings, reservations, afps, setAfp, addEntry, weights, persona, can, memberCan, restFuel, setRestFuel, settings, profileOf, branding, afpConfig, kinds, modules, aircraftData, ledger } = useApp()
+  const { loads, setLoads, bookings, reservations, afps, setAfp, afpOld, replaceAfp, addEntry, weights, persona, can, memberCan, restFuel, setRestFuel, settings, profileOf, branding, afpConfig, kinds, modules, aircraftData, ledger } = useApp()
   const key = flightKey(source)
   const load = source.kind === 'load' ? loads.find((l) => l.id === source.loadId) : undefined
   const res = source.kind === 'res' ? reservations.find((r) => r.id === source.resId) : undefined
@@ -79,21 +88,28 @@ function Flight({ source }: { source: FlightSource }) {
   const [step, setStep] = useState(released ? 4 : 0)
   const [pilotId, setPilotId] = useState(saved?.pilotId ?? load?.pilotId ?? (res?.memberId && memberCan(res.memberId, 'afp.create') ? res.memberId : mayRelease ? persona.memberId : pilotOptions[0]?.id ?? 'm2'))
   const [pilotKg, setPilotKg] = useState(saved?.pilotKg ?? weights[pilotId] ?? 0)
-  const [pax, setPax] = useState<Pax[]>(() => saved?.pax ?? fromLoad(load, (id) => members.find((m) => m.id === bookings.find((b) => b.id === id)?.masterId)))
+  const masterOf = (id?: string) => members.find((m) => m.id === bookings.find((b) => b.id === id)?.masterId)
+  const [pax, setPax] = useState<Pax[]>(() => saved?.pax ?? fromLoad(load, masterOf))
   const [bag, setBag] = useState(saved?.bag ?? 0)
   // The content of the tank is what the last entry left in it. It changes here: fuel in (uplift), fuel out, or in an exception set by hand.
   // Once the AFP is released it keeps the value it was made with. Everything ends up in the Bordbuch entry of this flight.
   const content = restFuel[ac.reg] ?? 0
   const adj = useFuelAdjust(content)
-  const refuel = useSupplyForm(true)
-  const [when, setWhen] = useState<'vor' | 'nach'>('vor')
-  const fuelL = saved?.fuelL ?? adj.start + (refuel.on && when === 'vor' ? refuel.amount : 0)
+  const refuel = useSupplyForm(true, undefined, pilotId)
+  const older = afpOld[key] ?? []
+  // Fuel that went in with an earlier release of this flight stays part of its entry.
+  const carried = older[0]?.data
+  const fuelL = saved?.fuelL ?? adj.start + (refuel.on ? refuel.amount : 0)
   const fuelBlock = (adj.mode && adj.problem) || (refuel.on && refuel.problem) || null
   const [planned, setPlanned] = useState(saved?.planned ?? (load ? settings.cycleMin : 45))
-  // The flight time to the alternate differs from flight to flight and is the pilot's call: no default, it has to be entered (0 is allowed).
+  // The flight time to the alternate differs from flight to flight and is the pilot's call: no default, at least 5 minutes.
   const [altText, setAltText] = useState(saved?.alternateMin !== undefined ? String(saved.alternateMin) : '')
   const alternate = Number(altText) || 0
-  const altMissing = altText === ''
+  const altMissing = alternate < ALT_MIN
+  const [route, setRoute] = useState({ from: 'LOLW', to: 'LOLW' })
+  const [counters, setCounters] = useState<CounterText>(NO_COUNTERS)
+  const [changing, setChanging] = useState(false)
+  const [oldPdf, setOldPdf] = useState<AfpResult | null>(null)
   // The kind of a flight that is not a jump flight comes from the club's operation kinds (price and booking are set there).
   const offered = offeredFor(kinds, ac.reg, modules).filter((k) => !k.manifest)
   const [kind, setKind] = useState<string>(saved?.kind ?? offered[0]?.name ?? '')
@@ -115,24 +131,34 @@ function Flight({ source }: { source: FlightSource }) {
 
   // ---- mass, balance, endurance: one calculation for this page and for the PDF ----
   const reserveMin = saved?.reserveMin ?? afpConfig.reserveMin
-  const { start, land, endurance, need, checks, go: mbGo } = afpCalc(d, { pilotKg, pax, bag, fuelL, planned, alternateMin: alternate, reserveMin })
+  const { start, land, endurance, need, checks, go: mbGo } = afpCalc(d, { pilotKg, pax, bag, fuelL, planned, alternateMin: alternate, reserveMin, density: saved ? saved.fuelSupply?.density : Number(refuel.fields.density.replace(',', '.')) || undefined })
   // Without weights and CG limits of the aircraft no mass and balance can be made. The flight itself is still possible, the pilot is responsible.
   const mb = !!env && d.emptyKg > 0 && d.mtow > 0
-  const go = mb ? mbGo : true
+  const go = mb ? mbGo : checks.filter((c) => c.label === 'Endurance').every((c) => c.ok)
   const noMb = `Für ${ac.reg} sind keine Gewichte oder CG-Grenzen hinterlegt. Ein Nachweis von Masse und Schwerpunkt kann nicht erstellt werden. Als Pilot sorgst du selbst dafür, ihn zu erstellen und mitzuführen, und du verantwortest ihn. Der Chefpilot trägt die Daten in den Flugzeug-Details ein.`
   const flightKind = load ? (kinds.find((k) => k.manifest)?.name ?? 'Sprungbetrieb') : kind
 
-  const data = (): AfpData => ({ pilotId, pilotKg, pax, bag, fuelL, planned, kind, reserveMin, alternateMin: alternate })
+  const data = (): AfpData => ({ loadPax: load ? fromLoad(load, masterOf) : undefined, pilotId, pilotKg, pax, bag, fuelL, planned, kind, reserveMin, alternateMin: alternate })
   // The pilot of the AFP is the pilot of the flight in the manifest, too.
   const syncPilot = (id: string) => { if (load) setLoads((ls) => ls.map((x) => (x.id === load.id ? { ...x, pilotId: id } : x))) }
   // Release = signature and the confirmation of the pre-flight check. The PDF is made from it and goes to the pilot by mail.
   const release = () => {
     syncPilot(pilotId)
-    const fuelSupply = refuel.on && when === 'vor' ? (() => { const sp = refuel.commit(ledger, ac.reg); return sp && { ...sp, when: 'vor' as const } })() : undefined
+    const now = refuel.on ? refuel.commit(ledger, ac.reg) : undefined
+    const fuelSupply = now || carried?.fuelSupply ? addSupply(carried?.fuelSupply, now && { ...now, when: 'vor' }) : undefined
     setRestFuel(ac.reg, Math.round(fuelL * 10) / 10)
-    const pdf = `AFP-${ac.reg}-2026-11-07-${load ? `Flug${flightNo(loads, load)}` : `Res${res?.id ?? ''}`}.pdf`
-    setAfp({ key, pilot: members.find((m) => m.id === pilotId)!.name, fuelL, tow: Math.round(start.w), arm: start.arm, enduranceMin: Math.round(endurance), status: 'Freigegeben', releasedAt: nowHm(), data: { ...data(), fuelSupply, fuelAdjust: adj.adjust }, times: {}, release: afpConfig.evidence && mb ? { signature: sig, signedAt: `07.11.2026 ${nowHm()}`, pdf, mailedTo: afpConfig.mailPdf ? profileOf(pilotId).email : '' } : undefined })
+    const pdf = `AFP-${ac.reg}-2026-11-07-${load ? `Flug${flightNo(loads, load)}` : `Res${res?.id ?? ''}`}${older.length ? `-${older.length + 1}` : ''}.pdf`
+    setAfp({ key, pilot: members.find((m) => m.id === pilotId)!.name, fuelL, tow: Math.round(start.w), arm: start.arm, enduranceMin: Math.round(endurance), status: 'Freigegeben', releasedAt: nowHm(), data: { ...data(), fuelSupply, fuelAdjust: adj.adjust ?? carried?.fuelAdjust }, times: {}, release: afpConfig.evidence && mb ? { signature: sig, signedAt: `07.11.2026 ${nowHm()}`, pdf, mailedTo: afpConfig.mailPdf ? profileOf(pilotId).email : '' } : undefined })
     setStep(4)
+  }
+
+  // Any change after the release needs a new one. The old plan and its PDF stay, marked as replaced.
+  const stale = !!load && loadChanged(load, released, masterOf)
+  const reopen = () => {
+    replaceAfp(key, stale ? 'Beladung im Manifest geändert' : 'Änderung durch den Piloten')
+    if (stale) setPax(fromLoad(load, masterOf))
+    adj.setMode(null); refuel.setOn(false); refuel.setAmount(0)
+    setAck(false); setSig(''); setResent(false); setChanging(false); setStep(stale ? 1 : 0)
   }
 
   // ---- the four times: logged in order, only these can be changed ----
@@ -169,11 +195,9 @@ function Flight({ source }: { source: FlightSource }) {
   const afterEnd = d.burnLph ? (afterFuel / d.burnLph) * 60 : 0
   const allLogged = TIMES.every(([k]) => times[k])
   const finish = () => {
-    const after = refuel.on && when === 'nach' ? refuel.commit(ledger, ac.reg) : undefined
-    const fuel = saved?.fuelSupply ?? (after && { ...after, when: 'nach' as const })
-    addEntry({ id: Date.now(), aircraft: ac.reg, times: released!.times, afp: 'ja', date: '07.11.2026', pilot: released!.pilot, kind: flightKind, from: 'LOLW', to: 'LOLW', minutes: flightMin ?? 0, blockMin: blockMin ?? undefined, landings: 1, fuel, fuelAdjust: saved?.fuelAdjust })
+    addEntry({ counters: readCounters(d, counters).value, id: Date.now(), aircraft: ac.reg, times: released!.times, afp: 'ja', date: '07.11.2026', pilot: released!.pilot, kind: flightKind, from: route.from || 'LOLW', to: route.to || 'LOLW', minutes: flightMin ?? 0, blockMin: blockMin ?? undefined, landings: 1, fuel: saved?.fuelSupply, fuelAdjust: saved?.fuelAdjust })
     setAfp({ ...released!, status: 'Gelandet' })
-    setRestFuel(ac.reg, Math.round((Math.max(0, content - burn) + (after?.amount ?? 0)) * 10) / 10)
+    setRestFuel(ac.reg, Math.round(Math.max(0, content - burn) * 10) / 10)
   }
 
   const inp = 'h-12 rounded-xl border border-line bg-surface px-3 text-lg outline-none focus:border-brand disabled:bg-slate-50'
@@ -188,7 +212,7 @@ function Flight({ source }: { source: FlightSource }) {
       <h2 className="font-semibold">1 · Pilot und Flug</h2>
       <div className="grid grid-cols-2 gap-3">
         <label className="block text-sm font-medium">Pilot
-          <MemberPicker ariaLabel="Pilot" className="mt-1" disabled={fieldsLocked} value={pilotId} allow={(m) => memberCan(m.id, 'afp.create')} onChange={(id) => { if (!id) return; setPilotId(id); setPilotKg(weights[id] ?? 0); syncPilot(id) }} />
+          <MemberPicker ariaLabel="Pilot" className="mt-1" disabled={fieldsLocked} value={pilotId} can="afp.create" onChange={(id) => { if (!id) return; setPilotId(id); setPilotKg(weights[id] ?? 0); syncPilot(id) }} />
         </label>
         <label className="block text-sm font-medium">Pilot kg<input disabled={fieldsLocked} inputMode="decimal" value={pilotKg || ''} onChange={(e) => setPilotKg(num(e.target.value))} className={clsx(inp, 'mt-1 w-full')} /></label>
         <label className="block text-sm font-medium">Flugzeug<input disabled value={ac.reg} className={clsx(inp, 'mt-1 w-full')} /></label>
@@ -196,7 +220,7 @@ function Flight({ source }: { source: FlightSource }) {
         <label className="block text-sm font-medium">Flugzeit zum Alternate (min)<input aria-label="Flugzeit zum Alternate" disabled={fieldsLocked} inputMode="numeric" value={altText} onChange={(e) => setAltText(e.target.value.replace(/\D/g, ''))} className={clsx(altMissing && !fieldsLocked ? inp.replace('border-line', 'border-bad') : inp, 'mt-1 w-full')} /></label>
       </div>
       {!load && <div className="text-sm font-medium">Art des Flugs<div className="mt-1">{offered.length > 0 ? <Segmented value={kind} onChange={setKind} options={offered.map((k) => ({ value: k.name, label: k.name }))} /> : <p className="text-sm text-bad">Für {ac.reg} ist in keiner Betriebsart ein Preis hinterlegt.</p>}</div></div>}
-      <p className="text-xs text-muted">{load ? 'Aus dem Manifest übernommen.' : 'Aus deiner Reservierung übernommen.'}</p>
+      {!load && <div className="grid grid-cols-2 gap-3">{(['from', 'to'] as const).map((k) => <label key={k} className="block text-sm font-medium">{k === 'from' ? 'Von' : 'Nach'}<input disabled={finished} value={route[k]} onChange={(e) => setRoute({ ...route, [k]: e.target.value.toUpperCase() })} className={clsx(inp, 'mt-1 w-full uppercase')} /></label>)}</div>}
     </Card>,
     // 2 Beladung
     <Card key="s1" className="space-y-3 p-4">
@@ -225,9 +249,9 @@ function Flight({ source }: { source: FlightSource }) {
       <h2 className="font-semibold">3 · Treibstoff</h2>
       <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-muted">Im Tank laut System: <b className="text-ink">{u.fuelText(released ? fuelL : content)}</b>. Das war der Stand nach dem letzten Eintrag im Bordbuch.</p>
       {!fieldsLocked && <FuelAdjustFields a={adj} content={content} />}
-      {!fieldsLocked && !(refuel.on && when === 'nach') && (
+      {!fieldsLocked && (
         <div className="space-y-3 rounded-xl border border-line p-3">
-          <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 font-semibold"><Fuel size={16} /> Getankt vor dem Flug (Uplift)</h3><Switch checked={refuel.on && when === 'vor'} onChange={(v) => { setWhen('vor'); refuel.setOn(v) }} label="Getankt vor dem Flug" /></div>
+          <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 font-semibold"><Fuel size={16} /> Getankt</h3><Switch checked={refuel.on} onChange={refuel.setOn} label="Getankt" /></div>
           {refuel.on && <SupplyFields f={refuel.fields} />}
         </div>
       )}
@@ -236,12 +260,12 @@ function Flight({ source }: { source: FlightSource }) {
         <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-muted">Treibstoff beim Start</div><div className="text-2xl font-semibold tabular-nums">{u.fuelText(fuelL)}</div><div className="text-xs text-muted">{u.massText(fuelL * 0.72)}</div></div>
         <div className={clsx('rounded-xl p-3', endurance >= need ? 'bg-slate-50' : 'bg-bad-soft text-bad')}><div className={clsx('text-xs', endurance >= need ? 'text-muted' : '')}>Endurance beim Start</div><div className="text-2xl font-semibold tabular-nums">{hm(endurance)}</div><div className={clsx('text-xs', endurance >= need ? 'text-muted' : '')}>benötigt {hm(need)} (Flug {planned} + Alternate {altMissing ? '?' : alternate} + Reserve {reserveMin} min, mindestens {u.fuelText(Math.ceil((d.burnLph * need) / 60))})</div></div>
       </div>
-      <p className="text-sm text-muted">Den Treibstoff kennt nur der Pilot am Flugzeug.</p>
     </Card>,
     // 4 Prüfung
     <Card key="s3" className="space-y-4 p-4">
       <h2 className="font-semibold">4 · Prüfung und Freigabe</h2>
       {!mb && <Banner tone="warn">{noMb}</Banner>}
+      {!mb && checks.filter((c) => c.label === 'Endurance').map((c) => <div key={c.label} className={clsx('flex items-start gap-2 text-sm', !c.ok && 'text-bad')}><span className={clsx('mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-white', c.ok ? 'bg-ok' : 'bg-bad')}>{c.ok ? <Check size={12} /> : <X size={12} />}</span><span><b>{c.label}</b> {c.text}</span></div>)}
       {mb && env && (
         <div className="grid gap-4 md:grid-cols-2">
           <ul className="space-y-2 text-sm">
@@ -266,9 +290,9 @@ function Flight({ source }: { source: FlightSource }) {
           <Button variant="primary" size="lg" className="w-full" disabled={!go || !ack || !sig || !!fuelBlock || altMissing} onClick={release}>{W} freigeben{afpConfig.mailPdf ? <> und an {profileOf(pilotId).email} senden</> : ' und unterschreiben'}</Button>
         </div>
       )}
-      {!released && mayRelease && altMissing && <p className="text-sm text-bad">Die Flugzeit zum Alternate fehlt. <button onClick={() => setStep(0)} className="font-medium underline">In Schritt 1 eintragen</button></p>}
+      {!released && mayRelease && altMissing && <p className="text-sm text-bad">{altText === '' ? 'Die Flugzeit zum Alternate fehlt.' : `Zum Alternate mindestens ${ALT_MIN} Minuten.`} <button onClick={() => setStep(0)} className="font-medium underline">In Schritt 1 eintragen</button></p>}
       {!released && !go && mb && <p className="text-sm text-bad">Solange Masse und Schwerpunkt nicht im Limit sind, gibt es keine Freigabe und kein Off-block.</p>}
-      {released && <Banner>{W} freigegeben um {released.releasedAt} von {released.pilot}. Gesperrt, Änderungen gehen nur über {sky ? 'ein neues AFP' : 'eine neue Freigabe'}.</Banner>}
+      {released && <Banner tone={stale ? 'warn' : 'info'}><span className="flex flex-wrap items-center justify-between gap-3"><span>{stale ? 'Überholt: Die Beladung wurde im Manifest nach der Freigabe geändert.' : `${W} freigegeben um ${released.releasedAt} von ${released.pilot}.`}</span>{mayRelease && !times.off && <Button onClick={() => setChanging(true)}>Ändern und neu freigeben</Button>}</span></Banner>}
       {released?.release && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-3 text-sm">
           <Button onClick={() => setPdfOpen(true)}><FileText size={16} /> {W} als PDF öffnen</Button>
@@ -276,15 +300,20 @@ function Flight({ source }: { source: FlightSource }) {
           <button className="text-brand hover:underline" onClick={() => setResent(true)}>Erneut senden</button></>}
         </div>
       )}
+      {older.some((x) => x.release) && (
+        <div className="divide-y divide-line rounded-xl border border-line text-sm">
+          {older.filter((x) => x.release).map((x) => <div key={x.release!.signedAt + x.releasedAt} className="flex flex-wrap items-center gap-3 px-3 py-2"><span className="flex-1">Freigabe {x.releasedAt} · {x.replacedBy}</span><Badge>ersetzt</Badge><button onClick={() => setOldPdf(x)} className="text-brand hover:underline">PDF</button></div>)}
+        </div>
+      )}
     </Card>,
     // 5 Zeiten
     <Card key="s4" className="space-y-4 p-4">
       <h2 className="font-semibold">5 · Zeiten</h2>
-      <p className="text-sm text-muted">Die vier Zeiten werden der Reihe nach erfasst. Block- und Flugzeit rechnet das System, sie lassen sich nicht ändern.</p>
+      {stale && <Banner tone="warn"><span className="flex flex-wrap items-center justify-between gap-3"><span>Die Beladung wurde im Manifest nach der Freigabe geändert.</span>{mayRelease && <Button onClick={() => setChanging(true)}>Neu freigeben</Button>}</span></Banner>}
       <div className="space-y-2">
         {TIMES.map(([k, label], i) => {
           const logged = times[k]
-          const offBlockBlocked = k === 'off' && !go
+          const offBlockBlocked = k === 'off' && (!go || stale)
           return (
             <div key={k} className="flex items-center gap-3 rounded-xl border border-line p-3">
               <span className={clsx('grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-semibold', logged ? 'bg-ok text-white' : i === nextIdx ? 'bg-brand text-white' : 'bg-slate-100 text-muted')}>{logged ? <Check size={14} /> : i + 1}</span>
@@ -293,7 +322,7 @@ function Flight({ source }: { source: FlightSource }) {
                 <input type="time" disabled={finished || !mayRelease} value={logged} onChange={(e) => saveTimes({ ...times, [k]: e.target.value })} className={clsx(inp, 'w-36 tabular-nums')} />
               ) : i === nextIdx && mayRelease && !offBlockBlocked ? (
                 <Button variant="primary" size="lg" onClick={() => logNow(k)}>Jetzt erfassen</Button>
-              ) : <span className="text-sm text-muted">{offBlockBlocked ? 'erst bei Masse und Schwerpunkt im Limit' : '–'}</span>}
+              ) : <span className="text-sm text-muted">{offBlockBlocked ? (stale ? 'erst nach der neuen Freigabe' : 'erst bei Masse und Schwerpunkt im Limit') : '–'}</span>}
             </div>
           )
         })}
@@ -307,16 +336,10 @@ function Flight({ source }: { source: FlightSource }) {
         <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-muted">Remaining Fuel</div><div className="text-xl font-semibold tabular-nums">{known ? `${Math.round(afterFuel)} L` : '–'}</div>{!known && <div className="text-xs text-muted">nach der Landung</div>}</div>
         <div className={clsx('rounded-xl p-3', !known ? 'bg-slate-50' : afterEnd >= reserveMin ? 'bg-ok-soft text-ok' : 'bg-bad-soft text-bad')}><div className={clsx('text-xs', !known && 'text-muted')}>Remaining Endurance</div><div className="text-xl font-semibold tabular-nums">{known ? hm(afterEnd) : '–'}</div>{!known && <div className="text-xs text-muted">nach der Landung</div>}</div>
       </div>
-      {!finished && mayRelease && !saved?.fuelSupply && !(refuel.on && when === 'vor') && (
-        <div className="space-y-3 rounded-xl border border-line p-3">
-          <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 font-semibold"><Fuel size={16} /> Getankt nach dem Flug (Uplift)</h3><Switch checked={refuel.on && when === 'nach'} onChange={(v) => { setWhen('nach'); refuel.setOn(v) }} label="Getankt nach dem Flug" /></div>
-          {refuel.on && when === 'nach' && <SupplyFields f={refuel.fields} />}
-          {refuel.on && when === 'nach' && refuel.problem && <p className="text-xs text-muted">{refuel.problem}</p>}
-        </div>
-      )}
+      {!finished && mayRelease && <CounterFields reg={ac.reg} d={d} value={counters} onChange={setCounters} />}
       {finished && next && <Card className="space-y-2 border-brand/40 bg-brand-soft p-4"><div className="text-sm font-semibold">Nächster Flug</div><div className="text-sm">{next.title}</div><Button variant="primary" size="lg" className="w-full" onClick={() => nav(flightPath(next.src))}>Nächsten Flug öffnen</Button></Card>}
-      {finished ? <Banner>Ins Bordbuch übernommen: Flugzeit {flightMin !== null ? hm(flightMin) : '–'}, Blockzeit {blockMin !== null ? hm(blockMin) : '–'}, {flightKind}. Der Kassier verrechnet den Flug. <Link to="/bordbuch" className="font-medium underline">Zum Bordbuch</Link></Banner>
-        : mayRelease && <Button variant="primary" size="lg" className="w-full" disabled={!allLogged || !!chrono || (flightMin ?? 0) <= 0 || (refuel.on && when === 'nach' && !!refuel.problem)} onClick={finish}>Flug abschließen und ins Bordbuch übernehmen</Button>}
+      {finished ? <Banner>Ins Bordbuch übernommen: Flugzeit {flightMin !== null ? hm(flightMin) : '–'}, Blockzeit {blockMin !== null ? hm(blockMin) : '–'}, {flightKind}. <Link to="/bordbuch" className="font-medium underline">Zum Bordbuch</Link></Banner>
+        : mayRelease && <Button variant="primary" size="lg" className="w-full" disabled={!allLogged || !!chrono || (flightMin ?? 0) <= 0 || !!readCounters(d, counters).missing} onClick={finish}>Flug abschließen und ins Bordbuch übernehmen</Button>}
     </Card>,
   ]
 
@@ -332,6 +355,8 @@ function Flight({ source }: { source: FlightSource }) {
           <AfpPdf title={title} date="07.11.2026" reg={ac.reg} type={ac.type} d={d} data={released.data} result={released} design={branding} />
         </Drawer>
       )}
+      {oldPdf?.data && <Drawer open title={`${W} · ersetzt`} size="xl" onClose={() => setOldPdf(null)}><AfpPdf title={title} date="07.11.2026" reg={ac.reg} type={ac.type} d={d} data={oldPdf.data} result={oldPdf} design={branding} /></Drawer>}
+      <ConfirmDialog open={changing} title={`${W} ändern?`} confirm="Ja, Freigabe aufheben" lines={[`Die Freigabe von ${released?.releasedAt ?? ''} gilt dann nicht mehr. Das PDF bleibt als ersetzt abgelegt.`]} onCancel={() => setChanging(false)} onConfirm={reopen} />
       {!mb && <div className="mb-3"><Banner tone="warn">{noMb}</Banner></div>}
       {!mayRelease && !released && <div className="mb-3"><Banner>Du kannst {sky ? 'das AFP' : 'den Flug'} ansehen. Erstellen und freigeben dürfen nur Piloten.</Banner></div>}
 

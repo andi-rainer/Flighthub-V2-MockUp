@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Check, ChevronLeft, ChevronRight, ExternalLink, FileText, UserCheck, UserPlus } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, ExternalLink, FileText, MonitorPlay, UserCheck, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useBack } from '../../backTo'
@@ -13,7 +13,7 @@ import { DayReportDrawer, useDayReview } from '../finance/DayReport'
 import QuickTicket from '../tickets/QuickTicket'
 import { DAY_CHECK, useDayCheck } from './dayCheck'
 import Bookings from './Bookings'
-import { capacityOf, dayName, fullName, hm, minutes, missingDuties, perPerson, sportPriceOn, tandemJumper, windowAt, windowLabel, withShifts, dayHours, type DayStatus, type ManifestDay } from './data'
+import { capacityOf, dayName, fullName, guestKg, hm, memberPriceOn, minutes, missingDuties, perPerson, sportPriceOn, tandemJumper, windowAt, windowLabel, withShifts, dayHours, type DayStatus, type ManifestDay } from './data'
 import DutyFields from './DutyFields'
 import DutySummary from './DutySummary'
 import DayForm from './DayForm'
@@ -86,7 +86,7 @@ function Board({ day }: { day: ManifestDay }) {
   // Who can be put on a flight. Present = here and waiting. Expected = booked, not here yet (can be planned in advance).
   // A sport jumper can be planned on several flights that have not left yet: everyone who is here stays selectable. They are listed under
   // "Wartend" (not planned), "Schon eingeplant" or "In der Luft", depending on where they are right now.
-  const sportHere = running ? checkedIn.map((id) => sportJumper(byId(id), weights[id], sportPrice)) : []
+  const sportHere = running ? checkedIn.map((id) => sportJumper(byId(id), weights[id], memberPriceOn(settings, id, day.date))) : []
   const airborne = sportHere.filter((j) => airLoad(j.id))
   const planned = sportHere.filter((j) => !airLoad(j.id) && pendingLoads(j.id).length > 0)
   const present: Jumper[] = [
@@ -184,6 +184,7 @@ function Board({ day }: { day: ManifestDay }) {
             {j.kind === 'tandem' && <Badge tone="info">Tandem · 2</Badge>}
             {pay && (pay.state === 'offen' || pay.state === 'nachweis') && <PayBadge short pay={pay} name={j.name} />}
             {b && pay && pay.state === 'vor_ort' && !pay.item && <Badge tone="warn">Kein Ticket</Badge>}
+            {b && guestKg(settings, b.weight) && <Badge tone={guestKg(settings, b.weight)!.tone}>{guestKg(settings, b.weight)!.label}</Badge>}
             {b && <Badge tone={b.masterId ? 'neutral' : 'warn'}>{b.masterId ? masterShort(b.masterId) : 'Master fehlt'}</Badge>}
             {issue && <Badge tone={issue.tone}>Dokument</Badge>}
             </span>
@@ -204,6 +205,7 @@ function Board({ day }: { day: ManifestDay }) {
           {day.status === 'abgeschlossen' && closing ? <Badge tone={DAY_CHECK[closing.state].tone}>{DAY_CHECK[closing.state].label}</Badge> : <Badge tone={statusTone[day.status]}>{statusLabel[day.status]}</Badge>}
           {running && mayCheckInOthers && <Button onClick={() => setDialog('checkin')}><UserCheck size={16} /> Springer am Platz</Button>}
           {running && mayCheckInOthers && day.windows.length + mine.length > 0 && <Button onClick={() => setDialog('kiosk')}><ExternalLink size={16} /> Tandem-Check-in</Button>}
+          {open && <Button onClick={() => nav(`/anzeige/${day.id}`)}><MonitorPlay size={16} /> Anzeige</Button>}
           {day.status === 'geplant' && mayEditDay && <Button variant="primary" onClick={() => setStatus('aktiv')}>Tag starten</Button>}
           {running && mayClose && <Button variant="primary" onClick={() => setMode('abschluss')}>Tag abschließen</Button>}
           {open && mayEditDay && <RowMenu actions={[{ label: 'Tag bearbeiten', onSelect: () => setDialog('edit') }, { label: 'Tag absagen', danger: true, onSelect: () => setDialog('cancel') }]} />}
@@ -301,6 +303,7 @@ function Board({ day }: { day: ManifestDay }) {
                     onAuto={mayAssign && auto.length > 0 ? () => place(l.id, auto) : null} />
                 )
               })}
+              {(day.struck?.length ?? 0) > 0 && <Card className="col-span-full divide-y divide-line text-sm text-muted">{day.struck!.map((s, i) => <div key={i} className="px-4 py-2">Flug {s.no} · {s.time} gestrichen: {s.reason} · {s.people} {s.people === 1 ? 'Person' : 'Personen'} zurück in die Warteliste · {s.by}, {s.at}</div>)}</Card>}
               {dayLoads.length === 0 && <Card className="p-6 text-sm text-muted col-span-full">Noch kein Flug. {open && mayCreateFlight ? 'Mit „+ Flug“ legst du den ersten an.' : ''}</Card>}
             </div>
           </section>
@@ -327,7 +330,7 @@ function Board({ day }: { day: ManifestDay }) {
       <Drawer open={dialog === 'pilot'} title="Pilot für alle offenen Flüge" onClose={() => setDialog(null)}
         footer={<div className="flex justify-end gap-2"><Button onClick={() => setDialog(null)}>Abbrechen</Button><Button variant="primary" disabled={!bulkPilot} onClick={() => { setLoads((ls) => ls.map((l) => (l.dayId === day.id && (l.status === 'geplant' || l.status === 'boarding') ? { ...l, pilotId: bulkPilot } : l))); setDialog(null) }}>{notDeparted.length} {notDeparted.length === 1 ? 'Flug' : 'Flüge'} übernehmen</Button></div>}>
         <div className="space-y-3">
-          <MemberPicker ariaLabel="Pilot" value={bulkPilot} placeholder="Pilot wählen" onChange={setBulkPilot} allow={(m) => memberCan(m.id, 'manifest.flights.pilot')} />
+          <MemberPicker ariaLabel="Pilot" value={bulkPilot} placeholder="Pilot wählen" onChange={setBulkPilot} can="manifest.flights.pilot" />
           <p className="text-sm text-muted">Gilt für alle Flüge, die noch nicht abgeflogen sind.</p>
         </div>
       </Drawer>

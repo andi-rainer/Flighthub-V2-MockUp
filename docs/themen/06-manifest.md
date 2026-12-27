@@ -28,7 +28,7 @@ Planung und Abwicklung eines Sprungtags. Der Koordinator arbeitet am Tablet unte
 
 ### Sportspringer
 
-- **Check-in statt Voranmeldung**, durch das Manifest oder selbst am eigenen Handy. Das Gewicht ist Pflicht und vom letzten Mal vorbelegt.
+- **Check-in statt Voranmeldung**, durch das Manifest oder selbst am eigenen Handy. Das Gewicht ist Pflicht und vom letzten Mal vorbelegt. Der eigene Check-in verlangt eine Bestätigung, weil der Springer danach am Manifest als wartend steht. Selbst auschecken geht, solange er auf keinem Flug des Tages war oder ist; danach checkt das Manifest mit der Abrechnung aus.
 - Nach der Landung ist ein Springer wieder wartend; er kann auf mehreren kommenden Flügen eingeplant sein. Sprünge des Tages werden je Person gesammelt.
 - **Nicht erschienen:** Der Platz wird verrechnet. Das Gewicht zählt nicht, und der Platz darf neu besetzt werden (4 Plätze: 4 Springer und 2 Nichterschienene sind 6 verrechnete Plätze). Alternative ohne Kosten: vom Flug nehmen.
 - **Dokumente:** Fehlende oder abgelaufene Pflichtdokumente werden angezeigt und lassen sich dort erneuern; ob sie das Springen verhindern, bestimmen die [Pflichten je Funktion](03-mitglieder.md).
@@ -111,10 +111,9 @@ Sprungpreis, Zusatzkosten, Dienste, Abstand zwischen Flügen, Standard-Flugzeit,
 
 ## Stand Mock-up
 
-- Es fehlen: Boarding-Sperre für Gäste ohne Ticket und Flüge ohne Pilot, Überbuchen bei Nichterschienenen, Preiskorrektur, Kartenzahlung, Sprungkarten, Preisprofile, Anzeige für den Platz, Offline, Echtzeit, Auswertung nach Plätzen, Gerätekopplung, Siegel und Prüfsumme, Vergabe der Mitgliedschaft.
-- Der Check-in zeigt den Vertrag als Webseite, nicht als das PDF, das unterschrieben wird.
-- Tandem nur im Modus Zeitfenster. Die Beladungsanzeige lässt sich nicht abschalten; eigene Schwellen für das Körpergewicht fehlen.
-- Wer den Tag abgeschlossen hat, kann ihn nicht selbst prüfen; korrigierbar sind nur Beträge der Mitglieder.
+- Offline und Echtzeit fehlen, auch auf der Anzeige für den Platz.
+- Siegel, Zeitstempel, Prüfsumme und Gerätekopplung sind nachgestellt; sie beweisen nichts.
+- Der Abruf eines Vertrags wird nicht protokolliert; die Aufbewahrungsfrist ist nicht einstellbar.
 
 ## Offen
 

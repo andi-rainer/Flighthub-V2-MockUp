@@ -155,16 +155,11 @@ Laufende Kredite des Vereins (Bank oder andere Geldgeber) sind einfach abgebilde
 
 ## Stand Mock-up
 
-| Bereich | Gezeigt | Fehlt |
-|---|---|---|
-| Buchungen | Geldkonten, Zuordnen, Aufteilen, Regeln, Vorschläge, Umbuchung | Buchungsnummer, Stripe- und Kartenkonto, Storno als einzige Korrektur nach Freigabe |
-| Belege | Erfassen, mehrere Rechnungen je Buchung, Differenzposten, Eigenbeleg mit zwei Unterschriften | Teilzahlung, E-Rechnung |
-| Eingangsrechnungen | Liste, Lieferanten, wiederkehrend, Auswertung | teilweise bezahlt, strittig, Prüfung gegen das Bordbuch |
-| Ausgangsrechnungen | Beleg an eine Zahlung hängen | schreiben, Nummernkreis, Kunden, Storno |
-| Betriebskonten | Einzahlen, Auszahlen, Monatsrechnung, Auszug | Ertrag je Belastung, Referenz je Konto |
-| Auslagen | Einreichen, Prüfen, Gutschreiben | Rückfrage, Erstattung ohne Betriebskonto, Storno |
-| Verrechnung | Flüge, Sprünge, Umlage | Sperre nach Verrechnung; „Alle Flugzeuge“ entfällt |
-| Offene Posten, Mahnwesen | Erinnerung von Hand | alles Weitere |
-| Zahlungsverkehr | Zahlungsauftrag je Auszahlung | SEPA-Dateien, Lastschrift |
-| Auswertung | Ergebnis je Jahr, Satz je Stunde, Budget | freie Zeiträume, zwei Sichten, Steuerbereich, Warnung vor Grenzen, Verteilung, Kredite, frei verfügbar |
-| Abschluss | Checkliste, Freigabe, Kassa zählen, Jahresabschluss, Prüfer, Export | Versand gekoppelt, Reihenfolge, BMD/DATEV |
+- **Soll und Haben** bleiben unsichtbar; vom Kontenplan ist nur der Name im Länderprofil zu sehen.
+- **Bank:** Umsätze sind Beispieldaten, der Abgleich findet nie neue; die Aufgabe zum Erneuern der Bankfreigabe fehlt. Die Importdatei wird nicht gelesen.
+- **Belege:** Das Lesen ist erfunden. E-Rechnungen fehlen in beide Richtungen; die Aufbewahrungsfrist ist einstellbar, wirkt aber nicht.
+- **Ausgangsrechnungen** entstehen sofort als ausgestellt, ohne Entwurf; ein QR-Code für die Überweisung fehlt.
+- **Umsatzsteuer:** Der Schalter ist da, Steuersätze, Vorsteuer und Auswertung fehlen.
+- **Lastschrift** fehlt (nicht in der ersten Version).
+- **Rechnungsjahr** ist immer das Kalenderjahr; die Übernahme der Anfangsstände beim Umstieg fehlt.
+- **Export:** Die Buchungen kommen als CSV im Aufbau von BMD oder DATEV; das ZIP mit den Belegen ist nachgestellt.

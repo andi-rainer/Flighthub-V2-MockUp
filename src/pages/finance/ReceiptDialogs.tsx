@@ -11,7 +11,7 @@ import { Field, field, useActor } from '../tickets/parts'
 import { captureProblem, EMPTY_CAPTURE, ReceiptCapture, toNewReceipt, type Captured } from './capture'
 import { DIFF_LABEL, dmOf, NO_RECEIPT_REASONS, ROUND_LIMIT, type Ledger, type LineDiff, type NoReceipt, type OwnReceipt, type OwnSignature } from './ledger'
 import { diffCents, firstSignerOf, LATER, receiptTarget, shareOf, STATEMENT } from './status'
-import { Dot, openReceiptFile } from './parts'
+import { cashLack, Dot, openReceiptFile } from './parts'
 import { useSuppliers } from './supplierStore'
 
 /** `ausgang`: the club's own document for money in (Ausgangsrechnung, Beitragsvorschreibung, payout report of the shop). */
@@ -76,6 +76,7 @@ export function ReceiptForm({ line, ledger, onClose, start, onSaved, remaining, 
     ?? (!line && !paid ? 'Wie wird bezahlt?' : null)
     ?? (needsCoding && (!cc || !cat) ? 'Kostenstelle und Kostenart wählen.' : null)
     ?? (paid === 'kassa' && !cashId ? 'Kassa wählen.' : null)
+    ?? (paid === 'kassa' && !credit ? cashLack(ledger, cashId, num(cap.total)) : null)
     ?? (paid === 'privat' && !member ? 'Mitglied wählen, das bezahlt hat.' : null)
     ?? (dups.length > 0 && !notDup ? 'Mögliches Duplikat prüfen.' : null)
   const total = num(cap.total)

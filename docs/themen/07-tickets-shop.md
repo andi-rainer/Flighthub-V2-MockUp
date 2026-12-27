@@ -103,11 +103,9 @@ Mails ohne Bezug zum Verkauf stehen im Bereich [Benachrichtigungen](01-grundlage
 
 ## Stand Mock-up
 
-- Geänderte Preise und Gültigkeit gelten ab heute, ein Startdatum in der Zukunft fehlt.
-- Gutscheine laufen nach der Gültigkeit ihrer Art ab (Vorgabe 12 Monate) und werden gegen eine feste Gebühr oder einen Prozentsatz reaktiviert; Aufzahlung nach Preisdifferenz, Anfrage des Gasts und Ausbuchen fehlen. Reaktivierung bucht keinen Ertrag zurück.
-- Barzahlung ist nicht auf den heutigen Tag begrenzt; Kartenzahlung, Teilzahlung, Widerruf und Rechnung je Zahlung fehlen.
-- Verbindlichkeit, Durchführungsreserve und „frei verfügbar“ werden nirgends gezeigt.
-- Ticket- und Gutscheinverkauf sind nicht getrennt schaltbar; mehrere der Mails oben fehlen.
+- Die öffentlichen Seiten des Shops fehlen: Kauf, Terminwahl, Einlösen, Buchung verwalten, Gutscheinabfrage. Gezeigt werden nur Kundenweg, Texte, Produkte und Einstellungen.
+- Deshalb kommen Anfragen zu abgelaufenen Gutscheinen und Online-Zahlungen nur als Beispieldaten vor; ein Widerruf durch den Gast, der reservierte Platz während des Bezahlens und die gespeicherte Fassung der AGB fehlen.
+- Rechnungen gibt es am Platz nicht als QR-Code.
 
 ## Offen
 

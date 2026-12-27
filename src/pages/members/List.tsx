@@ -2,8 +2,9 @@ import { ChevronRight, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { eur, members } from '../../data'
-import { useApp } from '../../state'
+import { TODAY_ISO, useApp } from '../../state'
 import { Badge, Card, Segmented, usePaging } from '../../ui'
+import { INVITE_TONE, inviteState } from './invite'
 import { feeIsOpen, feeLabel, feeOf, feeTone } from './data'
 
 const tone = { ok: 'ok', bald: 'warn', abgelaufen: 'bad' } as const
@@ -15,7 +16,7 @@ type Filter = 'alle' | 'offen' | 'bezahlt' | 'ausnahme'
  */
 export default function List() {
   const nav = useNavigate()
-  const { ledger, weights, hasAccount, windDown, functionNames, typeOf, fees, apps, docsOf } = useApp()
+  const { ledger, weights, hasAccount, windDown, functionNames, typeOf, fees, apps, docsOf, dutiesOf, invites } = useApp()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('alle')
   const feeFor = (name: string) => feeOf(fees, name)
@@ -57,7 +58,7 @@ export default function List() {
             {paging.rows.map((m) => {
               const bal = ledger.balances[m.id] ?? 0
               const fee = feeFor(m.name)
-              const hints = [...docsOf(m.id).filter((d) => d.state !== 'ok').map((d) => ({ label: d.label, tone: tone[d.state] })), ...(!weights[m.id] ? [{ label: 'Gewicht fehlt', tone: 'warn' as const }] : [])]
+              const hints = [...(invites[m.id] ? [{ label: inviteState(invites[m.id], TODAY_ISO), tone: INVITE_TONE[inviteState(invites[m.id], TODAY_ISO)] }] : []), ...docsOf(m.id).filter((d) => d.state !== 'ok').map((d) => ({ label: d.label, tone: tone[d.state] })), ...dutiesOf(m.id).filter((d) => d.state === 'fehlt' && d.req.must).map((d) => ({ label: `${d.label} fehlt`, tone: d.rests ? 'bad' as const : 'warn' as const })), ...(!weights[m.id] ? [{ label: 'Gewicht fehlt', tone: 'warn' as const }] : [])]
               const end = ends(m.name)
               return (
                 <tr key={m.id} onClick={() => nav(`/mitglieder/${m.id}`)} className="cursor-pointer hover:bg-slate-50">

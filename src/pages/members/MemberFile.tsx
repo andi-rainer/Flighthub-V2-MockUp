@@ -14,9 +14,10 @@ import DirectAssign from './DirectAssign'
 import { FeePayDrawer, FeeStatus } from './Fees'
 import FunctionAssign from './FunctionAssign'
 import MemberHistory from './MemberHistory'
+import { dutyText } from './memberDocs'
 import { useSession } from '../../session/session'
-import { CATEGORY_LABELS, PERMISSION_CATALOG, isCurrent, labelOf, permissionsFor, type Assignment } from '../../permissions'
-import { TODAY_ISO } from '../../state'
+import { CATEGORY_LABELS, PERMISSION_CATALOG, labelOf, permissionsFor, type Assignment } from '../../permissions'
+import InviteCard from './InviteCard'
 
 type Tab = 'daten' | 'konto' | 'mitgliedschaft' | 'dokumente' | 'verlauf'
 
@@ -30,23 +31,23 @@ export default function MemberFile() {
   const { label: backLabel, back } = useBack({ label: 'Alle Mitglieder', to: '/mitglieder' })
   const [params] = useSearchParams()
   const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) ?? 'daten')
-  const { fnName, ledger, weights, setWeight, apps, hasAccount, windDown, assignments, setAssignments, grants, can, types, patterns, typeOf, setMemberType, fees } = useApp()
+  const { fnName, ledger, weights, setWeight, memberCan, apps, hasAccount, windDown, assignments, setAssignments, grants, can, types, patterns, typeOf, setMemberType, fees } = useApp()
   const m = members.find((x) => x.id === id) ?? members[0]
   const balance = ledger.balances[m.id] ?? 0
   const [saved, setSaved] = useState(false)
-  const [assign, setAssign] = useState<{ editing?: Assignment } | null>(null)
+  const [assign, setAssign] = useState(false)
   const [doc, setDoc] = useState<Doc | null>(null)
   const [feeNote, setFeeNote] = useState<string | null>(null)
   const [paying, setPaying] = useState<Fee | null>(null)
   const { send } = useFeeActions()
   const { guarded } = useSession()
   const mine_ = assignments[m.id] ?? []
-  const held = permissionsFor(mine_, grants, TODAY_ISO)
-  const saveFn = (a: Assignment) => guarded('members.edit', () => { setAssignments({ ...assignments, [m.id]: [...mine_.filter((x) => x.fn !== a.fn), a] }); setAssign(null) })
-  const removeFn = (fn: string) => guarded('members.edit', () => setAssignments({ ...assignments, [m.id]: mine_.filter((a) => a.fn !== fn) }))
+  const held = permissionsFor(mine_, grants)
+  const saveFn = (a: Assignment) => guarded('members.edit', () => { setAssignments({ ...assignments, [m.id]: [...mine_.filter((x) => x.fn !== a.fn), a] }); addHistory(m.id, 'Funktionen', `Funktion zugewiesen: ${fnName(a.fn)}`); setAssign(false) })
+  const removeFn = (fn: string) => guarded('members.edit', () => { setAssignments({ ...assignments, [m.id]: mine_.filter((a) => a.fn !== fn) }); addHistory(m.id, 'Funktionen', `Funktion entfernt: ${fnName(fn)}`) })
   const [first, ...rest] = m.name.split(' ')
   const last = rest.join(' ')
-  const { profileOf, updateProfile } = useApp()
+  const { profileOf, updateProfile, addHistory, dutiesOf } = useApp()
   const [form, setForm] = useState(() => profileOf(m.id)) // a draft: it is saved with the button below
   const kg = weights[m.id]
   const myFees = fees.filter((f) => f.person === m.name)
@@ -70,7 +71,7 @@ export default function MemberFile() {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{m.name}</h1>
-          <div className="mt-2 flex flex-wrap gap-2">{m.manual && <Badge tone="warn">Ohne Formular angelegt</Badge>}{mine_.filter((a) => isCurrent(a, TODAY_ISO)).map((a) => <Badge key={a.fn} tone="info">{fnName(a.fn)}</Badge>)}{ends ? <Badge tone="warn">Austritt zum {ends}</Badge> : <Badge tone={m.membership === 'aktiv' ? 'ok' : 'warn'}>{m.membership === 'aktiv' ? 'Aktiv' : m.membership === 'offen' ? 'Beitrag offen' : 'Ruhend'}</Badge>}{myFees.some((f) => feeIsOpen(f)) && <Badge tone="warn">Beitrag offen</Badge>}</div>
+          <div className="mt-2 flex flex-wrap gap-2">{m.manual && <Badge tone="warn">Ohne Formular angelegt</Badge>}{mine_.map((a) => <Badge key={a.fn} tone="info">{fnName(a.fn)}</Badge>)}{ends ? <Badge tone="warn">Austritt zum {ends}</Badge> : <Badge tone={m.membership === 'aktiv' ? 'ok' : 'warn'}>{m.membership === 'aktiv' ? 'Aktiv' : m.membership === 'offen' ? 'Beitrag offen' : 'Ruhend'}</Badge>}{myFees.some((f) => feeIsOpen(f)) && <Badge tone="warn">Beitrag offen</Badge>}</div>
         </div>
         {hasAccount(m.id) ? <div className="text-right"><div className="text-xs uppercase tracking-wide text-muted">Betriebskonto</div><div className={clsx('text-2xl font-semibold tabular-nums', balance < 0 && 'text-bad')}>{eur(balance)}</div>{windDown(m.id) && <div className="text-xs text-warn">läuft aus, bis ausgeglichen</div>}{ledger.reminders[m.id] && balance < 0 && <div className="text-xs text-muted">erinnert am {ledger.reminders[m.id].at.split('-').reverse().join('.').slice(0, 6)}</div>}</div> : <Badge>Mitgliedschaft ohne Betriebskonto</Badge>}
       </div>
@@ -79,6 +80,7 @@ export default function MemberFile() {
         {tabs.map((t) => <button key={t.id} onClick={() => setTab(t.id)} className={clsx('shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium', tab === t.id ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>{t.label}</button>)}
       </div>
 
+      {tab === 'daten' && <InviteCard memberId={m.id} name={m.name} email={form.email} />}
       {tab === 'daten' && (
         <Card className="max-w-4xl space-y-6 p-5">
           {saved && <Banner>Gespeichert. Die Änderung steht im Verlauf.</Banner>}
@@ -113,7 +115,7 @@ export default function MemberFile() {
           </section>
           <section>
             <h3 className="mb-3 text-sm font-semibold">Flugbetrieb</h3>
-            <label className="block text-sm font-medium sm:max-w-xs">Gewicht in kg {m.functions.includes('Sportspringer') && <span className="text-bad">(Pflicht)</span>}
+            <label className="block text-sm font-medium sm:max-w-xs">Gewicht in kg {memberCan(m.id, 'manifest.jumps.sport') && <span className="text-bad">(Pflicht)</span>}
               <input inputMode="numeric" value={kgDraft} onChange={(e) => setKgDraft(e.target.value)} className={inp} />
             </label>
           </section>
@@ -186,17 +188,17 @@ export default function MemberFile() {
         <div className="grid gap-5 lg:grid-cols-2">
           <Card className="p-5"><MemberDocuments memberId={m.id} /></Card>
           <Card className="p-5">
-            <div className="mb-2 flex items-center justify-between"><div className="text-sm font-semibold">Funktionen</div>{can('members.edit') && <Button variant="primary" onClick={() => setAssign({})}>Funktion zuweisen</Button>}</div>
+            <div className="mb-2 flex items-center justify-between"><div className="text-sm font-semibold">Funktionen</div>{can('members.edit') && <Button variant="primary" onClick={() => setAssign(true)}>Funktion zuweisen</Button>}</div>
             <div className="divide-y divide-line rounded-xl border border-line">
               {mine_.map((a) => (
                 <div key={a.fn} className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm">
-                  <div><div className="font-medium">{fnName(a.fn)}</div><div className="text-xs text-muted">{!isCurrent(a, TODAY_ISO) ? <span className="text-bad">abgelaufen am {a.until?.split('-').reverse().join('.')}</span> : a.until ? `gültig bis ${a.until.split('-').reverse().join('.')}` : 'unbefristet'}</div></div>
-                  {can('members.edit') && <div className="flex gap-3 text-xs"><button className="text-brand hover:underline" onClick={() => setAssign({ editing: a })}>Gültigkeit ändern</button><button className="text-muted hover:text-bad" onClick={() => removeFn(a.fn)}>Entfernen</button></div>}
+                  <div><div className="font-medium">{fnName(a.fn)}</div>{dutiesOf(m.id).filter((d) => d.fn === a.fn && d.rests).slice(0, 1).map((d) => <div key={d.req.id} className="text-xs text-bad">ruht: {dutyText(d)}</div>)}</div>
+                  {can('members.edit') && <div className="flex gap-3 text-xs"><button className="text-muted hover:text-bad" onClick={() => removeFn(a.fn)}>Entfernen</button></div>}
                 </div>
               ))}
               {mine_.length === 0 && <div className="px-3 py-3 text-sm text-muted">Keine Funktion. {can('members.edit') ? 'Mit „Funktion zuweisen“ bekommt die Person Rechte.' : ''}</div>}
             </div>
-            <FunctionAssign open={!!assign} person={form.first} current={mine_} editing={assign?.editing} grants={grants} onClose={() => setAssign(null)} onSave={saveFn} />
+            <FunctionAssign open={assign} memberId={m.id} person={form.first} current={mine_} grants={grants} onClose={() => setAssign(false)} onSave={saveFn} />
             <div className="mb-1 mt-5 text-sm font-semibold">Was diese Person darf ({held.size} Rechte)</div>
             <div className="space-y-1">
               {[...new Set(PERMISSION_CATALOG.map((p) => p.category))].map((cat) => {
