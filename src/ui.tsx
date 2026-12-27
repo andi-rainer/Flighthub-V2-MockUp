@@ -9,7 +9,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
-      <div className="flex items-center gap-2">{actions}</div>
+      <div className="flex flex-wrap items-center gap-2">{actions}</div>
     </div>
   )
 }
@@ -159,9 +159,9 @@ export function Drawer({ open, title, onClose, children, footer, size = 'md' }: 
 
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
   return (
-    <div className="inline-flex rounded-lg bg-slate-100 p-1">
+    <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-slate-100 p-1">
       {options.map((o) => (
-        <button key={o.value} onClick={() => onChange(o.value)} className={clsx('rounded-md px-3 py-1.5 text-sm font-medium', value === o.value ? 'bg-surface shadow-sm' : 'text-muted')}>
+        <button key={o.value} onClick={() => onChange(o.value)} className={clsx('shrink-0 rounded-md px-3 py-1.5 text-sm font-medium', value === o.value ? 'bg-surface shadow-sm' : 'text-muted')}>
           {o.label}
         </button>
       ))}
@@ -309,7 +309,7 @@ export function useConfirm() {
 }
 
 /** Compact input look used in forms and filters. */
-export const field = 'h-9 rounded-lg border border-line bg-surface px-2.5 text-sm outline-none focus:border-brand'
+export const field = 'h-9 max-w-full rounded-lg border border-line bg-surface px-2.5 text-sm outline-none focus:border-brand'
 
 /** Label above a form control. */
 export function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {

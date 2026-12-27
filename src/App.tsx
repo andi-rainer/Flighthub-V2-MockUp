@@ -99,7 +99,7 @@ export default function App() {
         </nav>
       </aside>
 
-      <div className="order-1 flex min-h-0 flex-1 flex-col md:order-2">
+      <div className="order-1 flex min-h-0 min-w-0 flex-1 flex-col md:order-2">
       <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 md:justify-end md:px-6">
         <span className="flex items-center gap-2 font-semibold md:hidden"><Logo size={26} />FlightHub</span>
         <div className="flex items-center gap-2"><DevicePill /><UserMenu /></div>

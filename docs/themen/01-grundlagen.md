@@ -65,5 +65,5 @@ Die Startseite setzt sich aus Bausteinen zusammen, die an Rechten hängen. Reihe
 ## Stand Mock-up
 
 - Oberfläche nur auf Deutsch; die Texte der Mails, Formulare und öffentlichen Seiten gibt es in beiden Sprachen.
-- Keine Echtzeit, keine Installation auf dem Startbildschirm, Handy-Ansicht nicht geprüft.
+- Keine Echtzeit, keine Installation auf dem Startbildschirm. Handy und Tablet sind nur im Browser nachgestellt geprüft, nicht auf Geräten.
 - Mails werden nicht gesendet. Das Protokoll mit Zustellstatus zeigt feste Beispiele; beim betroffenen Datensatz steht die Mail nur zum Teil.

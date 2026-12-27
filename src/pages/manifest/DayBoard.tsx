@@ -232,10 +232,10 @@ function Board({ day }: { day: ManifestDay }) {
         </Card>
       )}
       {hasTandem && (
-        <div className="mb-4 flex items-start justify-between gap-x-4">
+        <div className="mb-4 flex flex-col items-start gap-3 lg:flex-row lg:justify-between lg:gap-4">
           <Segmented value={tab} onChange={(v) => setParams(v === 'tandem' ? { tab: v } : {}, { replace: true })} options={[{ value: 'fluege', label: 'Flüge' }, { value: 'tandem', label: `Tandem-Buchungen (${mine.length})` }]} />
           {tab === 'fluege' && coverage.length > 0 && (
-            <div className="flex min-w-0 flex-1 flex-wrap items-start justify-end gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2 lg:justify-end">
               {coverage.map(({ w, total, planned, open, room, flights }) => (
                 <span key={w.id} className={clsx('rounded-lg border px-2.5 py-1 text-xs leading-snug', total === 0 ? 'border-line text-muted' : open === 0 ? 'border-ok/40 bg-ok-soft text-ok' : open > room ? 'border-bad/40 bg-bad-soft text-bad' : 'border-warn/40 bg-warn-soft text-amber-900')}>
                   <span className="block whitespace-nowrap"><b>{windowLabel(w)}</b> · {total} Tandems{total > 0 && `, ${planned} eingeplant`}</span>

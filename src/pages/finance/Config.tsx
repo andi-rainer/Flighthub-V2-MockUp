@@ -32,7 +32,7 @@ export default function Config({ ledger }: { ledger: Ledger }) {
   const may = useApp().can('billing.cost_centers.manage')
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 2xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
         <CostCenters ledger={ledger} use={ccUse} may={may} />
         <Categories ledger={ledger} use={catUse} may={may} />
       </div>
@@ -79,8 +79,8 @@ function CostCenters({ ledger, use, may }: { ledger: Ledger; use: Map<string, nu
   const into = (id: string) => ledger.costCenters.find((x) => x.id === merged[id])?.name
   const row = (c: CostCenter) => (
     <div key={c.id}>
-      <div className="flex items-center gap-3 py-1.5">
-        <input value={c.name} disabled={!may || c.kind === 'Flugzeug' || c.archived} onChange={(e) => ledger.patchCostCenter(c.id, { name: e.target.value })} className={field} aria-label="Name" />
+      <div className="flex flex-wrap items-center gap-3 py-1.5 md:flex-nowrap">
+        <input value={c.name} disabled={!may || c.kind === 'Flugzeug' || c.archived} onChange={(e) => ledger.patchCostCenter(c.id, { name: e.target.value })} className={`${field} min-w-0 basis-full md:basis-auto`} aria-label="Name" />
         <select aria-label={`Steuerbereich ${c.name}`} value={c.taxArea ?? country.taxAreas[0]} disabled={!may || c.archived} onChange={(e) => guarded('billing.cost_centers.manage', () => ledger.patchCostCenter(c.id, { taxArea: e.target.value }))} className="h-9 w-52 shrink-0 rounded-lg border border-line bg-surface px-2 text-sm">{country.taxAreas.map((t) => <option key={t}>{t}</option>)}</select>
         <Uses n={use.get(c.id) ?? 0} />
         {c.kind === 'Flugzeug' || !may ? <span className="w-24 shrink-0" />
