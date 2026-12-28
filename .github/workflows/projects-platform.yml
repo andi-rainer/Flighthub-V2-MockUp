@@ -1,0 +1,21 @@
+name: Projects-Platform
+
+on:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: projects-platform
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    permissions:
+      contents: read
+      id-token: write
+    uses: andi-rainer/projects-platform-deploy/.github/workflows/deploy.yml@d99f2de6f9d51a318d01c2367e91b9bb32e87cde # v1.0.0
+    with:
+      platform: https://projects.andi-rainer.workers.dev
